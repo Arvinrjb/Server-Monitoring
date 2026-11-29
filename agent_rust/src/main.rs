@@ -5,8 +5,10 @@
 #![allow(while_true)]
 
 mod monitoring_core;
-use std::time::Duration;
+use std::fs::{self, File};
+use std::io::{self, BufRead, BufReader, Seek, SeekFrom};
 use std::thread::sleep;
+use std::time::Duration;
 use flexi_logger::{
     DeferredNow, FileSpec, Logger, WriteMode,
 };
@@ -28,24 +30,30 @@ fn main(){
 
     let token = String::from("105958cf9e5d3f498eb18cf3c4ab9f5bda23c6b0ea096ea4fd5c6232e2d69761");
     let status_url = String::from("http://127.0.0.1:8000/api/agent/status/report/");    
+    let logs_url = String::from("http://127.0.0.1:8000/api/agent/logs/report/");
     
     while true {
-        match status_sender(&status_url, &token){
+        let delay = match status_sender(&status_url, &token) {
+            Ok(status) if status.is_success() => {
+                println!("API status: {status}");
+                Duration::from_secs(5)
+            }
             Ok(status) => {
-                if status.is_success(){
-                    println!("API status: {status}");
-                    sleep(Duration::from_secs(5));
-                }else {
-                    warn!("Status API returned HTTP {status}");
-                    sleep(Duration::from_secs(10));
-                }
-            },
-            Err(error) =>  {
-                sleep(Duration::from_secs(10));
+                warn!("Status API returned HTTP {status}");
+                Duration::from_secs(10)
+            }
+            Err(error) => {
                 eprintln!("{error}");
                 error!("Failed to send status: {error}");
+                Duration::from_secs(10)
             }
+        };
+
+        if let Err(error) = send_logs(&logs_url, &token) {
+            error!("Failed to send logs: {error}");
         }
+
+        sleep(delay);
     }
 }
 
@@ -100,4 +108,72 @@ fn status_sender(url:&str, token:&str) -> Result<reqwest::StatusCode, reqwest::E
     
     let status = response.status();
     Ok(status)    
+}
+
+fn read_new_logs() -> io::Result<(Vec<serde_json::Value>, u64)> {
+    let file = File::open("agent.log")?;
+    let file_len = file.metadata()?.len();
+    let saved_offset = fs::read_to_string("offset.txt")
+        .ok()
+        .and_then(|value| value.trim().parse::<u64>().ok())
+        .unwrap_or(0);
+    let start = if saved_offset > file_len { 0 } else { saved_offset };
+
+    let mut reader = BufReader::new(file);
+    reader.seek(SeekFrom::Start(start))?;
+
+    let mut logs = Vec::new();
+    let mut new_offset = start;
+
+    loop {
+        let mut bytes = Vec::new();
+        let count = reader.read_until(b'\n', &mut bytes)?;
+        if count == 0 {
+            break;
+        }
+        if bytes.last() != Some(&b'\n') {
+            break;
+        }
+
+        new_offset += count as u64;
+
+        let line = String::from_utf8_lossy(&bytes);
+        let mut parts = line.splitn(3, '|');
+        let _timestamp = parts.next();
+        let (Some(level), Some(message)) = (parts.next(), parts.next()) else {
+            continue;
+        };
+
+        let level = level.trim();
+        let level = if level == "WARN" { "WARNING" } else { level };
+
+        logs.push(serde_json::json!({
+            "level": level,
+            "message": message.trim(),
+        }));
+    }
+
+    Ok((logs, new_offset))
+}
+
+fn send_logs(url: &str, token: &str) -> Result<(), Box<dyn std::error::Error>> {
+    let (logs, new_offset) = read_new_logs()?;
+
+    if logs.is_empty() {
+        return Ok(());
+    }
+
+    let response = reqwest::blocking::Client::new()
+        .post(url)
+        .header("X-Agent-Token", token)
+        .json(&serde_json::json!({ "logs": logs }))
+        .send()?;
+
+    if response.status() == reqwest::StatusCode::CREATED {
+        fs::write("offset.txt", new_offset.to_string())?;
+    } else {
+        warn!("Log API returned HTTP {}", response.status());
+    }
+
+    Ok(())
 }
