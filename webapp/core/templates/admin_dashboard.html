@@ -49,7 +49,7 @@
                 <button type="button" class="refresh-btn" id="refreshServersBtn">Refresh</button>
             </div>
 
-            <div class="table-container">
+            <div class="table-container" tabindex="0" aria-label="Server list table; scroll horizontally to view all columns">
                 <table id="serversTable">
                     <thead>
                         <tr>
@@ -59,6 +59,7 @@
                             <th>Status</th>
                             <th>CPU</th>
                             <th>RAM</th>
+                            <th>Disk</th>
                             <th>Download</th>
                             <th>Upload</th>
                             <th>Alerts</th>
@@ -164,8 +165,12 @@
         <div class="modal-content detail-modal" role="dialog" aria-modal="true" aria-labelledby="modalServerName">
             <div class="modal-header">
                 <h2 id="modalServerName"></h2>
-                <button type="button" class="close-btn" id="closeDetailModalBtn" aria-label="Close">×</button>
+                <div class="detail-header-actions">
+                    <button type="button" class="refresh-btn" id="refreshDetailBtn">Refresh</button>
+                    <button type="button" class="close-btn" id="closeDetailModalBtn" aria-label="Close">×</button>
+                </div>
             </div>
+            <p id="detailRefreshStatus" class="detail-refresh-status" aria-live="polite"></p>
 
             <div class="modal-body">
                 <div class="tabs">

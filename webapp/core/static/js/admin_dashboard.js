@@ -10,6 +10,7 @@ const API = {
 
 let selectedProfile = null;
 let currentServerId = null;
+let detailRefreshRequest = 0;
 let performanceChart = null;
 let selectedServerForEdit = null;
 const SPEED_UNIT_STORAGE_KEY = "networkSpeedUnit";
@@ -70,7 +71,7 @@ function setTableMsg(msg, cls = "empty-state") {
     if (!tb) return;
     clear(tb);
     const td = el("td", cls, msg);
-    td.colSpan = 10;
+    td.colSpan = 11;
     const tr = document.createElement("tr");
     tr.appendChild(td);
     tb.appendChild(tr);
@@ -143,6 +144,17 @@ function formatNetworkSpeed(value) {
     if (!Number.isFinite(speed)) return "N/A";
     const divisor = speedUnit === "GB" ? 1024 ** 3 : 1024 ** 2;
     return `${(speed / divisor).toLocaleString(undefined, { maximumFractionDigits: 2 })} ${speedUnit}/s`;
+}
+
+function formatUptime(value) {
+    if (value == null || value === "") return "N/A";
+    const seconds = Number(value);
+    if (!Number.isFinite(seconds) || seconds < 0) return "N/A";
+    const days = Math.floor(seconds / 86400);
+    const hours = Math.floor(seconds % 86400 / 3600);
+    const minutes = Math.floor(seconds % 3600 / 60);
+    const remainingSeconds = Math.floor(seconds % 60);
+    return `${days}d ${hours}h ${minutes}m ${remainingSeconds}s`;
 }
 
 const cleanupTasks = {
@@ -276,8 +288,11 @@ async function loadServers() {
         if (!servers.length) { setTableMsg("No servers found."); return; }
         servers.forEach(server => {
             const row = document.createElement("tr");
+            const activeAlert = hasActiveAlert(alerts, server);
+            if (activeAlert) row.classList.add("has-alert");
             const cpu = server.latest_status?.cpu_usage ?? 0;
             const ram = server.latest_status?.ram_usage ?? 0;
+            const disk = server.latest_status?.disk_usage ?? 0;
             const downloadSpeed = server.latest_status?.network_in;
             const uploadSpeed = server.latest_status?.network_out;
             row.appendChild(createCell(server.hostname ?? ""));
@@ -286,19 +301,21 @@ async function loadServers() {
             row.appendChild(createStatusCell(server.status));
             row.appendChild(createUsageCell(cpu, "cpu-fill"));
             row.appendChild(createUsageCell(ram, "ram-fill"));
+            row.appendChild(createUsageCell(disk, "disk-fill"));
             row.appendChild(createNetworkSpeedCell(downloadSpeed, "download"));
             row.appendChild(createNetworkSpeedCell(uploadSpeed, "upload"));
-            row.appendChild(createAlertCell(hasActiveAlert(alerts, server)));
+            row.appendChild(createAlertCell(activeAlert));
             const td = document.createElement("td");
-            td.classList.add("server-actions");
+            const actions = el("div", "server-actions");
             const detBtn = el("button", "view-btn", "Details");
             detBtn.type = "button";
             detBtn.addEventListener("click", e => { e.stopPropagation(); showServerDetails(server.id, server); });
             const editBtn = el("button", "edit-btn", "Edit");
             editBtn.type = "button";
             editBtn.addEventListener("click", e => { e.stopPropagation(); showServerEditModal(server); });
-            td.appendChild(detBtn);
-            td.appendChild(editBtn);
+            actions.appendChild(detBtn);
+            actions.appendChild(editBtn);
+            td.appendChild(actions);
             row.appendChild(td);
             row.addEventListener("click", () => showServerDetails(server.id, server));
             tb.appendChild(row);
@@ -494,6 +511,7 @@ function showSettingsPage() {
 }
 
 function showServerDetails(id, server) {
+    detailRefreshRequest += 1;
     currentServerId = id;
     const modal = $("detailModal");
     const name = $("modalServerName");
@@ -503,13 +521,54 @@ function showServerDetails(id, server) {
     modal.classList.add("show");
     modal.setAttribute("aria-hidden", "false");
     document.body.style.overflow = "hidden";
+    setStatus("detailRefreshStatus", "");
+    const refreshButton = $("refreshDetailBtn");
+    if (refreshButton) {
+        refreshButton.disabled = false;
+        refreshButton.textContent = "Refresh";
+    }
     openTab(0);
     renderOverview(server);
     loadServerLogs(id);
     loadServerAlerts(norm(server.hostname, ""));
 }
 
+async function refreshServerDetails() {
+    if (!currentServerId) return;
+    const serverId = currentServerId;
+    const requestId = ++detailRefreshRequest;
+    const button = $("refreshDetailBtn");
+    if (button) {
+        button.disabled = true;
+        button.textContent = "Refreshing...";
+    }
+    setStatus("detailRefreshStatus", "Refreshing server details...");
+    try {
+        const server = await fetchJSON(`${API.servers}${encodeURIComponent(serverId)}/`);
+        if (requestId !== detailRefreshRequest || serverId !== currentServerId) return;
+        $("modalServerName").textContent = norm(server.hostname, "Server Details");
+        renderOverview(server);
+        setStatus("detailRefreshStatus", "Server details refreshed.", "success");
+        await Promise.all([
+            loadServerLogs(serverId),
+            loadServerAlerts(norm(server.hostname, ""))
+        ]);
+    } catch (err) {
+        if (requestId === detailRefreshRequest && serverId === currentServerId) {
+            setStatus("detailRefreshStatus", err.message || "Failed to refresh server details.", "error");
+        }
+    } finally {
+        if (requestId === detailRefreshRequest) {
+            if (button) {
+                button.disabled = false;
+                button.textContent = "Refresh";
+            }
+        }
+    }
+}
+
 function closeDetailModal() {
+    detailRefreshRequest += 1;
     toggleModal("detailModal", false);
     if ($("profileModal")?.hidden !== false) document.body.style.overflow = "";
 }
@@ -537,13 +596,16 @@ function renderOverview(server) {
     addInfoItem(grid, "Owner", getOwnerName(server));
     addInfoItem(grid, "OS", server.os);
     addInfoItem(grid, "Status", server.status || "offline");
+    addInfoItem(grid, "CPU Usage", server.latest_status?.cpu_usage == null ? "N/A" : `${clamp(server.latest_status.cpu_usage)}%`);
+    addInfoItem(grid, "RAM Usage", server.latest_status?.ram_usage == null ? "N/A" : `${clamp(server.latest_status.ram_usage)}%`);
+    addInfoItem(grid, "Disk Usage", server.latest_status?.disk_usage == null ? "N/A" : `${clamp(server.latest_status.disk_usage)}%`);
     addInfoItem(grid, "Download Speed", formatNetworkSpeed(server.latest_status?.network_in));
     addInfoItem(grid, "Upload Speed", formatNetworkSpeed(server.latest_status?.network_out));
-    addInfoItem(grid, "Agent Token", server.agent_token || "Agent Token");
-    addInfoItem(grid, "Lastest Log", server.lastest_log?.message ?? "No logs");
-    // addInfoItem(grid, "CPU Usage", `${clamp(server.latest_status?.cpu_usage)}%`);
-    // addInfoItem(grid, "RAM Usage", `${clamp(server.latest_status?.ram_usage)}%`);
-    // addInfoItem(grid, "DISK Usage", `${clamp(server.latest_status?.disk_usage)}%`);
+    addInfoItem(grid, "Uptime", formatUptime(server.latest_status?.uptime_seconds));
+    addInfoItem(grid, "Processes", server.latest_status?.process_count ?? "N/A");
+    addInfoItem(grid, "Last Seen", formatDate(server.lastseen));
+    addInfoItem(grid, "Agent Token", server.agent_token);
+    addInfoItem(grid, "Latest Log", server.lastest_log?.message ?? "No logs");
     oc.appendChild(grid);
 }
 
@@ -569,7 +631,7 @@ function renderLogsToolbar(serverId, limit) {
 function formatDate(v) {
     if (!v) return "N/A";
     const d = new Date(v);
-    return isNaN(d.getTime()) ? "N/A" : d.toLocaleString("en-US");
+    return isNaN(d.getTime()) ? "N/A" : d.toLocaleString();
 }
 
 function getLevelColor(level) {
@@ -784,6 +846,7 @@ function bindEvents() {
     on("deleteProfileBtn", "click", deleteSelectedProfile);
     on("serverEditForm", "submit", updateSelectedServer);
     on("closeDetailModalBtn", "click", closeDetailModal);
+    on("refreshDetailBtn", "click", refreshServerDetails);
     on("closeProfileModalBtn", "click", closeProfileModal);
     on("closeServerEditModalBtn", "click", closeServerEditModal);
     const backdrop = (id, fn) => $(id)?.addEventListener("click", e => { if (e.target === $(id)) fn(); });

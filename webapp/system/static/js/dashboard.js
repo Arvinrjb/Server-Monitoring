@@ -1,6 +1,6 @@
 const serverSelect = document.getElementById("serverSelect");
 const serversAPI = "/api/servers/";
-const API_ALERTS = 'http://127.0.0.1:8000/api/alerts/';
+const API_ALERTS = "/api/alerts/";
 
 let cachedData = [];
 let performanceChart = null;
@@ -8,6 +8,7 @@ const SPEED_UNIT_STORAGE_KEY = "networkSpeedUnit";
 let speedUnit = localStorage.getItem(SPEED_UNIT_STORAGE_KEY) || "MB";
 
 function formatSpeed(value) {
+    if (value == null || value === "") return "N/A";
     const bytesPerSecond = Number(value);
     if (!Number.isFinite(bytesPerSecond)) return `0 ${speedUnit}/s`;
     const divisor = speedUnit === "GB" ? 1024 ** 3 : 1024 ** 2;
@@ -16,7 +17,8 @@ function formatSpeed(value) {
 
 async function loadAlerts() {
     try {
-        const response = await fetch(API_ALERTS);
+        const response = await fetch(API_ALERTS, { credentials: "same-origin", headers: { Accept: "application/json" } });
+        if (!response.ok) throw new Error(`Request failed with status ${response.status}`);
         const data = await response.json();
         const alerts = data.results || data; 
         if (alerts.length > 0) {
@@ -34,15 +36,23 @@ function showAlerts(alerts) {
         if (alert.is_active){
             const alertEl = document.createElement('div');
             alertEl.className = `alert-item ${alert.level}`;
-            alertEl.innerHTML = `
-                <span class="alert-icon">⚠️</span>
-                <div class="alert-content">
-                    <div class="alert-title">${alert.title}</div>
-                    <div class="alert-server">Server: ${alert.server_name}</div>
-                    <div class="alert-message">${alert.message}</div>
-                </div>
-                <button class="close-alert" onclick="this.parentElement.remove()">×</button>
-            `;
+            const icon = document.createElement("span");
+            icon.className = "alert-icon";
+            icon.textContent = "⚠️";
+            const content = document.createElement("div");
+            content.className = "alert-content";
+            [["alert-title", alert.title], ["alert-server", `Server: ${alert.server_name || "N/A"}`], ["alert-message", alert.message]].forEach(([className, value]) => {
+                const line = document.createElement("div");
+                line.className = className;
+                line.textContent = value || "";
+                content.appendChild(line);
+            });
+            const close = document.createElement("button");
+            close.className = "close-alert";
+            close.type = "button";
+            close.textContent = "×";
+            close.addEventListener("click", () => alertEl.remove());
+            alertEl.append(icon, content, close);
             container.appendChild(alertEl);
         }
     });
@@ -50,7 +60,8 @@ function showAlerts(alerts) {
 
 async function loadData() {
     try {
-        const response = await fetch(serversAPI, { credentials: "include" });
+        const response = await fetch(serversAPI, { credentials: "same-origin", headers: { Accept: "application/json" } });
+        if (!response.ok) throw new Error(`Request failed with status ${response.status}`);
         cachedData = await response.json();
         const serverList = cachedData.results || cachedData;
         setupServers(serverList);
@@ -76,6 +87,8 @@ function updateUI(item) {
     if (!item) return;
     const server = item.latest_status;
     const statusEl = document.querySelector(".status");
+    const percent = value => value == null || value === "" || !Number.isFinite(Number(value)) ? "N/A" : `${Math.min(100, Math.max(0, Number(value)))}%`;
+    const progress = value => value == null || value === "" || !Number.isFinite(Number(value)) ? "0%" : percent(value);
     
     if (item.status === "online"){
         statusEl.innerText = "online";
@@ -86,16 +99,16 @@ function updateUI(item) {
     }
 
     if (server) {
-        document.querySelector(".cpu-progress").style.width = server.cpu_usage + "%" || "0" + "%";
-        document.querySelector(".ram-progress").style.width = server.ram_usage + "%" || "0" + "%";
-        document.querySelector(".disk-progress").style.width = server.disk_usage + "%" || "0" + "%";
-        document.querySelector(".cards .card:nth-child(1) p").innerText = server.cpu_usage + "%" || "-";
-        document.querySelector(".cards .card:nth-child(2) p").innerText = server.ram_usage + "%" || "-";
-        document.querySelector(".cards .card:nth-child(3) p").innerText = server.disk_usage + "%" || "-";
+        document.querySelector(".cpu-progress").style.width = progress(server.cpu_usage);
+        document.querySelector(".ram-progress").style.width = progress(server.ram_usage);
+        document.querySelector(".disk-progress").style.width = progress(server.disk_usage);
+        document.querySelector(".cards .card:nth-child(1) p").innerText = percent(server.cpu_usage);
+        document.querySelector(".cards .card:nth-child(2) p").innerText = percent(server.ram_usage);
+        document.querySelector(".cards .card:nth-child(3) p").innerText = percent(server.disk_usage);
         document.querySelector(".cards .card:nth-child(4) p").innerText = formatSpeed(server.network_in);
         document.querySelector(".cards .card:nth-child(5) p").innerText = formatSpeed(server.network_out);
-        document.querySelector(".info-box:nth-child(3) p").innerText = `${Math.floor(server.uptime_seconds/86400)}d ${Math.floor(server.uptime_seconds%86400/3600)}h ${Math.floor(server.uptime_seconds%3600/60)}m ${server.uptime_seconds%60}s` || "-";
-        document.querySelector(".info-box:nth-child(4) p").innerText = server.process_count || "0";
+        document.querySelector(".info-box:nth-child(3) p").innerText = formatUptime(server.uptime_seconds);
+        document.querySelector(".info-box:nth-child(4) p").innerText = server.process_count ?? "0";
     }else{
         document.querySelector(".cpu-progress").style.width = 0;
         document.querySelector(".ram-progress").style.width = 0;
@@ -131,6 +144,13 @@ function showMetricsPage() {
     document.querySelectorAll('.menu a').forEach(a => a.classList.remove('active'));
     document.getElementById('metricsMenuBtn').classList.add('active');
     generateServerSelector();
+}
+
+function formatUptime(value) {
+    if (value == null || value === "") return "N/A";
+    const seconds = Number(value);
+    if (!Number.isFinite(seconds) || seconds < 0) return "N/A";
+    return `${Math.floor(seconds / 86400)}d ${Math.floor(seconds % 86400 / 3600)}h ${Math.floor(seconds % 3600 / 60)}m ${Math.floor(seconds % 60)}s`;
 }
 
 function showSettingsPage() {
@@ -174,7 +194,8 @@ async function generateServerSelector() {
 
 async function loadChartData(serverId) {
     try {
-        const res = await fetch(`http://127.0.0.1:8000/api/servers/${serverId}/chart/`);
+        const res = await fetch(`${serversAPI}${encodeURIComponent(serverId)}/chart/`, { credentials: "same-origin", headers: { Accept: "application/json" } });
+        if (!res.ok) throw new Error(`Request failed with status ${res.status}`);
         const data = await res.json();
         const labels = data.map(item => item.time);
         const cpuData = data.map(item => item.cpu);

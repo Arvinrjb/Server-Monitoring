@@ -210,7 +210,17 @@ button {
     font-size: 14px;
 }
 
-.table-container,
+.table-container {
+    overflow-x: auto;
+    overflow-y: hidden;
+    container-name: server-table;
+    container-type: inline-size;
+    background: var(--panel);
+    border: 1px solid rgba(51, 65, 85, 0.75);
+    border-radius: 8px;
+    box-shadow: 0 10px 20px rgba(0, 0, 0, 0.28);
+}
+
 .chart-container {
     overflow: hidden;
     background: var(--panel);
@@ -378,6 +388,32 @@ button {
     background: #28344d;
 }
 
+#serversTable tbody tr.has-alert {
+    animation: alert-row-pulse 2.8s ease-in-out infinite alternate;
+}
+
+#serversTable tbody tr.has-alert:hover {
+    animation-name: alert-row-pulse-hover;
+}
+
+@keyframes alert-row-pulse {
+    from { background: rgba(239, 68, 68, 0.18); }
+    to { background: rgba(239, 68, 68, 0.32); }
+}
+
+@keyframes alert-row-pulse-hover {
+    from { background: rgba(239, 68, 68, 0.26); }
+    to { background: rgba(239, 68, 68, 0.42); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #serversTable tbody tr.has-alert,
+    #serversTable tbody tr.has-alert:hover {
+        animation: none;
+        background: rgba(239, 68, 68, 0.25);
+    }
+}
+
 #serversTable td {
     font-size: 14px;
 }
@@ -411,6 +447,135 @@ button {
 
 .ram-fill {
     background: var(--green);
+}
+
+.disk-fill {
+    background: var(--blue);
+}
+
+@container server-table (max-width: 1150px) {
+    #serversTable th:nth-child(3),
+    #serversTable td:nth-child(3) {
+        display: none;
+    }
+}
+
+@container server-table (max-width: 1080px) {
+    #serversTable th:nth-child(8),
+    #serversTable td:nth-child(8) {
+        display: none;
+    }
+}
+
+@container server-table (max-width: 1000px) {
+    #serversTable th:nth-child(9),
+    #serversTable td:nth-child(9) {
+        display: none;
+    }
+}
+
+@container server-table (max-width: 900px) {
+    #serversTable th:nth-child(2),
+    #serversTable td:nth-child(2) {
+        display: none;
+    }
+}
+
+@container server-table (max-width: 900px) {
+    #serversTable th,
+    #serversTable td {
+        padding: 12px 8px;
+    }
+
+    #serversTable .usage-cell {
+        min-width: 88px;
+        gap: 6px;
+    }
+
+    #serversTable .usage-bar {
+        width: 54px;
+    }
+
+    #serversTable .server-actions {
+        gap: 4px;
+    }
+
+    .server-actions .view-btn,
+    .server-actions .edit-btn {
+        padding: 7px 8px;
+        font-size: 12px;
+    }
+}
+
+@container server-table (max-width: 700px) {
+    #serversTable th:nth-child(4),
+    #serversTable td:nth-child(4) {
+        display: none;
+    }
+}
+
+@container server-table (max-width: 600px) {
+    #serversTable th:nth-child(5),
+    #serversTable td:nth-child(5) {
+        display: none;
+    }
+}
+
+@container server-table (max-width: 500px) {
+    #serversTable th,
+    #serversTable td {
+        padding: 10px 6px;
+    }
+
+    #serversTable .usage-cell {
+        min-width: 78px;
+        gap: 5px;
+    }
+
+    #serversTable .usage-bar {
+        width: 44px;
+    }
+
+    #serversTable .server-actions .view-btn,
+    #serversTable .server-actions .edit-btn {
+        padding: 6px 6px;
+        font-size: 11px;
+    }
+}
+
+@container server-table (max-width: 400px) {
+    #serversTable th:nth-child(6),
+    #serversTable td:nth-child(6) {
+        display: none;
+    }
+
+    #serversTable th,
+    #serversTable td {
+        padding: 8px 4px;
+    }
+
+    #serversTable .usage-cell {
+        min-width: 68px;
+        gap: 4px;
+    }
+
+    #serversTable .usage-bar {
+        width: 34px;
+    }
+
+    #serversTable td:first-child {
+        overflow-wrap: anywhere;
+    }
+
+    #serversTable .server-actions {
+        gap: 2px;
+    }
+
+    #serversTable .server-actions .view-btn,
+    #serversTable .server-actions .edit-btn {
+        padding: 5px 3px;
+        font-size: 10px;
+    }
 }
 
 .network-speed {
@@ -589,6 +754,23 @@ button {
     align-items: center;
     justify-content: space-between;
     gap: 16px;
+}
+
+.detail-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.detail-refresh-status {
+    min-height: 18px;
+    padding: 0 25px;
+    color: var(--muted);
+    font-size: 12px;
+}
+
+.detail-refresh-status.error {
+    color: var(--red);
 }
 
 .modal-header h2 {
@@ -1128,14 +1310,6 @@ button {
     .page-header {
         align-items: flex-start;
         flex-direction: column;
-    }
-
-    .table-container {
-        overflow-x: auto;
-    }
-
-    #serversTable {
-        min-width: 1100px;
     }
 
     #profilesTable {
