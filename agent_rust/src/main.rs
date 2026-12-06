@@ -19,6 +19,7 @@ use monitoring_core::{
 
 
 fn main(){
+    dotenv::dotenv().ok();
     let _logger = Logger::try_with_str("info").unwrap()
         .log_to_file(FileSpec::default().basename("agent").suppress_timestamp())
         .format(agent_log_format)
@@ -28,9 +29,9 @@ fn main(){
 
     info!("Server Monitoring Started");
 
-    let token = String::from("105958cf9e5d3f498eb18cf3c4ab9f5bda23c6b0ea096ea4fd5c6232e2d69761");
-    let status_url = String::from("http://127.0.0.1:8000/api/agent/status/report/");    
-    let logs_url = String::from("http://127.0.0.1:8000/api/agent/logs/report/");
+    let token = std::env::var("token").unwrap();
+    let status_url = std::env::var("status_url").unwrap();  
+    let logs_url = std::env::var("logs_url").unwrap();
     
     while true {
         let delay = match status_sender(&status_url, &token) {

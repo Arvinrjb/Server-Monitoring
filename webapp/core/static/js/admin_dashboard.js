@@ -770,7 +770,7 @@ async function loadChartData(serverId) {
                 }
             }
         });
-    } catch { /* silent */ }
+    } catch {}
 }
 
 function openServerEditModal() {

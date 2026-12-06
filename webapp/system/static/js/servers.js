@@ -1,9 +1,9 @@
 const serverContainer = document.getElementById("serverContainer");
 const serverModal = document.getElementById("serverModal");
-const editServerModal = document.getElementById("editServerModal"); // جدید
+const editServerModal = document.getElementById("editServerModal");
 const addServerBtn = document.getElementById("addServerBtn");
 const serverForm = document.getElementById("serverForm");
-const editServerForm = document.getElementById("editServerForm"); // جدید
+const editServerForm = document.getElementById("editServerForm");
 const logsModal = document.getElementById("logsModal");
 const logsContainer = document.getElementById("logsContainer");
 const logsServerName = document.getElementById("logsServerName");
