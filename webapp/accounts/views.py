@@ -29,7 +29,6 @@ class ProfileViewSet(
     ]
     permission_classes = [
         IsOwnerOrAdmin,
-        permissions.IsAuthenticated
     ]
     serializer_class = ProfileSerializer
 

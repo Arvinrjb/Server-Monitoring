@@ -48,7 +48,7 @@ def AlertsManager_RAM(server, status):
     else:
         alert = Alert.objects.filter(
             server=server,
-            title="High RAN Usage",
+            title="High RAM Usage",
             is_active=True,
         ).first()
         if alert:
