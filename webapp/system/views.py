@@ -98,53 +98,32 @@ class AddServerViewSet(ModelViewSet):
         "os",
     ]
 
-    def list(self, request, *args, **kwargs):
-        cache_key = (
-            f"servers_{self.request.user.id}"
-        )
+    # def list(self, request, *args, **kwargs):
 
-        cache_data = cache.get(
-            cache_key
-        )
+    #     queryset = self.filter_queryset(
+    #         self.get_queryset()
+    #     )
 
-        if cache_data:
-            return Response(
-                cache_data
-            )
+    #     page = self.paginate_queryset(
+    #         queryset
+    #     )
 
-        queryset = self.filter_queryset(
-            self.get_queryset()
-        )
+    #     serializer = self.get_serializer(
+    #         page,
+    #         many=True
+    #     )
 
-        page = self.paginate_queryset(
-            queryset
-        )
+    #     data = self.get_paginated_response(
+    #         serializer.data
+    #     ).data
 
-        serializer = self.get_serializer(
-            page,
-            many=True
-        )
-
-        data = self.get_paginated_response(
-            serializer.data
-        ).data
-
-        cache.set(
-            cache_key,
-            data,
-            timeout=6000
-        )
-
-        return Response(
-            data
-        )
+    #     return Response(
+    #         data
+    #     )
         
-    def invalidate_cache(self):
-        cache.delete(
-            f"servers_{self.request.user.id}"
-        )
 
     def get_queryset(self): 
+
         if self.request.user.has_perms(
             [
                 "system.view_all_servers"
@@ -155,21 +134,17 @@ class AddServerViewSet(ModelViewSet):
             servers = Server.objects.filter(
                 user=self.request.user
             )
-        return servers.select_related(
+        return servers.order_by("id").select_related(
             "user"
         )
 
     def perform_create(self, serializer):
-        self.invalidate_cache()
         return serializer.save(
             user=self.request.user
             )
-    
+
     def perform_update(self, serializer):
         serializer.save()
-        self.invalidate_cache()
 
     def perform_destroy(self, instance):
         instance.delete()
-        self.invalidate_cache()
-    
