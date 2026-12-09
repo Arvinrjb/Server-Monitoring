@@ -695,6 +695,163 @@ button {
     color: var(--muted);
 }
 
+.pagination-controls {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 12px;
+    margin-top: 16px;
+}
+
+.pagination-controls button:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+    transform: none;
+}
+
+.pagination-controls span {
+    color: var(--muted);
+    font-size: 14px;
+}
+
+.server-management-section {
+    margin-top: 36px;
+    padding: 24px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    box-shadow: 0 10px 20px rgba(0, 0, 0, 0.2);
+}
+
+.server-management-section .page-header h2 {
+    margin: 0;
+    color: #f8fafc;
+    font-size: 21px;
+}
+
+.server-management-section .page-header p {
+    margin-top: 7px;
+}
+
+.server-management-section .table-container {
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+}
+
+#managedServersTable {
+    width: 100%;
+    min-width: 900px;
+    border-collapse: separate;
+    border-spacing: 0;
+}
+
+#managedServersTable th,
+#managedServersTable td {
+    padding: 16px 20px;
+    border-bottom: 1px solid var(--border);
+    text-align: left;
+    vertical-align: middle;
+}
+
+#managedServersTable th {
+    color: #f8fafc;
+    background: var(--panel-3);
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+}
+
+#managedServersTable td {
+    color: var(--text);
+    font-size: 14px;
+}
+
+#managedServersTable tbody tr:last-child td {
+    border-bottom: 0;
+}
+
+#managedServersTable tbody tr:hover {
+    background: rgba(148, 163, 184, 0.07);
+}
+
+#managedServersTable th:first-child,
+#managedServersTable td:first-child {
+    padding-left: 24px;
+}
+
+#managedServersTable th:last-child,
+#managedServersTable td:last-child {
+    padding-right: 24px;
+}
+
+.server-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    white-space: nowrap;
+}
+
+.server-actions .edit-btn,
+.server-actions .delete-server-btn {
+    padding: 8px 12px;
+    color: #fff;
+    border: 0;
+    border-radius: 6px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.server-actions .edit-btn {
+    background: var(--blue);
+}
+
+.server-actions .delete-server-btn {
+    background: var(--red);
+}
+
+.server-actions .edit-btn:hover:not(:disabled) {
+    background: var(--blue-2);
+}
+
+.server-actions .delete-server-btn:hover:not(:disabled) {
+    background: #dc2626;
+}
+
+.server-actions button:disabled {
+    cursor: not-allowed;
+    opacity: 0.6;
+}
+
+.management-status {
+    min-height: 20px;
+    color: var(--muted);
+    font-size: 14px;
+}
+
+.management-status.success {
+    color: var(--green-2);
+}
+
+.management-status.error {
+    color: var(--red-2);
+}
+
+@media (max-width: 700px) {
+    .server-management-section {
+        margin-top: 28px;
+        padding: 16px;
+    }
+
+    #managedServersTable th,
+    #managedServersTable td {
+        padding: 13px 15px;
+    }
+}
+
 .error-state {
     color: var(--red-2);
 }

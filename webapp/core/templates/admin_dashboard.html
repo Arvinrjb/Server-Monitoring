@@ -17,7 +17,7 @@
                 <a href="/">Home</a>
                 <a href="/admin-dashboard" class="active" id="dashboardMenuBtn">Dashboard</a>
                 <a href="#" id="metricsMenuBtn">Metrics</a>
-                <a href="#" id="profilesMenuBtn">User Profiles</a>
+                <a href="#" id="profilesMenuBtn">Users and Servers</a>
                 <a href="#" id="settingsMenuBtn">Settings</a>
             </nav>
         </div>
@@ -69,6 +69,11 @@
                     <tbody id="tableBody"></tbody>
                 </table>
             </div>
+            <div class="pagination-controls" aria-label="Server list pagination">
+                <button type="button" class="view-btn" id="previousServersPageBtn" disabled>Previous</button>
+                <span id="serversPageStatus" aria-live="polite">Page 1 of 1</span>
+                <button type="button" class="view-btn" id="nextServersPageBtn" disabled>Next</button>
+            </div>
         </section>
 
         <section id="metricsPage" hidden>
@@ -80,6 +85,11 @@
             </div>
 
             <div id="serverSelectorContainer" class="server-selector"></div>
+            <div class="pagination-controls" aria-label="Metrics server pagination">
+                <button type="button" class="view-btn" id="previousMetricsServersPageBtn" disabled>Previous</button>
+                <span id="metricsServersPageStatus" aria-live="polite">Page 1 of 1</span>
+                <button type="button" class="view-btn" id="nextMetricsServersPageBtn" disabled>Next</button>
+            </div>
 
             <div class="chart-container">
                 <canvas id="metricsChart"></canvas>
@@ -89,8 +99,8 @@
         <section id="profilesPage" hidden>
             <div class="page-header">
                 <div>
-                    <h1>User Profiles</h1>
-                    <p>View and edit user profile information.</p>
+                    <h1>Users and Servers</h1>
+                    <p>Manage user profiles and registered servers.</p>
                 </div>
                 <button type="button" class="refresh-btn" id="refreshProfilesBtn">Refresh</button>
             </div>
@@ -109,6 +119,37 @@
                     <tbody id="profilesTableBody"></tbody>
                 </table>
             </div>
+
+            <section class="server-management-section" aria-labelledby="managedServersTitle">
+                <div class="page-header">
+                    <div>
+                        <h2 id="managedServersTitle">Server Management</h2>
+                        <p>Edit or delete registered servers.</p>
+                    </div>
+                </div>
+                <p id="managedServersStatus" class="management-status" aria-live="polite"></p>
+                <div class="table-container">
+                    <table id="managedServersTable">
+                        <thead>
+                            <tr>
+                                <th>ID</th>
+                                <th>Hostname</th>
+                                <th>IP Address</th>
+                                <th>OS</th>
+                                <th>Owner</th>
+                                <th>Status</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="managedServersTableBody"></tbody>
+                    </table>
+                </div>
+                <div class="pagination-controls" aria-label="Managed server pagination">
+                    <button type="button" class="view-btn" id="previousManagedServersPageBtn" disabled>Previous</button>
+                    <span id="managedServersPageStatus" aria-live="polite">Page 1 of 1</span>
+                    <button type="button" class="view-btn" id="nextManagedServersPageBtn" disabled>Next</button>
+                </div>
+            </section>
         </section>
 
         <section id="settingsPage" hidden>

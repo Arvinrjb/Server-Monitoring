@@ -9,7 +9,14 @@ const API = {
 };
 
 let selectedProfile = null;
-let currentServerId = null;
+let currentServersPage = 1;
+let totalServersPages = 1;
+let currentMetricsServersPage = 1;
+let totalMetricsServersPages = 1;
+let selectedMetricsServerId = null;
+let metricsServersRequest = 0;
+let currentManagedServersPage = 1;
+let totalManagedServersPages = 1;
 let detailRefreshRequest = 0;
 let performanceChart = null;
 let selectedServerForEdit = null;
@@ -83,6 +90,17 @@ function setProfilesMsg(msg, cls = "empty-state") {
     clear(tb);
     const td = el("td", cls, msg);
     td.colSpan = 5;
+    const tr = document.createElement("tr");
+    tr.appendChild(td);
+    tb.appendChild(tr);
+}
+
+function setManagedServersMsg(msg, cls = "empty-state") {
+    const tb = $("managedServersTableBody");
+    if (!tb) return;
+    clear(tb);
+    const td = el("td", cls, msg);
+    td.colSpan = 7;
     const tr = document.createElement("tr");
     tr.appendChild(td);
     tb.appendChild(tr);
@@ -277,11 +295,26 @@ function hasActiveAlert(alerts, server) {
     });
 }
 
-async function loadServers() {
+function updateServersPagination(count) {
+    totalServersPages = Math.max(1, Math.ceil(count / 10));
+    currentServersPage = Math.min(currentServersPage, totalServersPages);
+    const pageStatus = $("serversPageStatus");
+    const previousButton = $("previousServersPageBtn");
+    const nextButton = $("nextServersPageBtn");
+    if (pageStatus) pageStatus.textContent = `Page ${currentServersPage} of ${totalServersPages}`;
+    if (previousButton) previousButton.disabled = currentServersPage <= 1;
+    if (nextButton) nextButton.disabled = currentServersPage >= totalServersPages;
+}
+
+async function loadServers(page = currentServersPage) {
+    currentServersPage = page;
     setTableMsg("Loading servers...");
     try {
-        const [sd, ad] = await Promise.all([fetchJSON(API.servers), fetchJSON(API.alerts)]);
+        const serversUrl = new URL(API.servers, window.location.origin);
+        serversUrl.searchParams.set("page_size", String(currentServersPage));
+        const [sd, ad] = await Promise.all([fetchJSON(serversUrl), fetchJSON(API.alerts)]);
         const servers = list(sd), alerts = list(ad);
+        updateServersPagination(Number.isFinite(Number(sd?.count)) ? Number(sd.count) : servers.length);
         const tb = $("tableBody");
         if (!tb) return;
         clear(tb);
@@ -345,6 +378,107 @@ async function loadProfiles() {
         });
     } catch {
         setProfilesMsg("Error loading profiles.", "error-state");
+    }
+}
+
+function updateManagedServersPagination(count) {
+    totalManagedServersPages = Math.max(1, Math.ceil(count / 10));
+    currentManagedServersPage = Math.min(currentManagedServersPage, totalManagedServersPages);
+    const pageStatus = $("managedServersPageStatus");
+    const previousButton = $("previousManagedServersPageBtn");
+    const nextButton = $("nextManagedServersPageBtn");
+    if (pageStatus) pageStatus.textContent = `Page ${currentManagedServersPage} of ${totalManagedServersPages}`;
+    if (previousButton) previousButton.disabled = currentManagedServersPage <= 1;
+    if (nextButton) nextButton.disabled = currentManagedServersPage >= totalManagedServersPages;
+}
+
+async function loadManagedServers(page = currentManagedServersPage) {
+    currentManagedServersPage = page;
+    const status = $("managedServersStatus");
+    if (status) {
+        status.textContent = "";
+        status.classList.remove("success", "error");
+    }
+    setManagedServersMsg("Loading servers...");
+    try {
+        const serversUrl = new URL(API.add, window.location.origin);
+        serversUrl.searchParams.set("page_size", String(currentManagedServersPage));
+        serversUrl.searchParams.set("size", "10");
+        const response = await fetchJSON(serversUrl);
+        const servers = list(response);
+        updateManagedServersPagination(Number.isFinite(Number(response?.count)) ? Number(response.count) : servers.length);
+        if (!servers.length && currentManagedServersPage > 1) {
+            return loadManagedServers(currentManagedServersPage - 1);
+        }
+        const tb = $("managedServersTableBody");
+        if (!tb) return;
+        clear(tb);
+        if (!servers.length) {
+            setManagedServersMsg("No servers found.");
+            return;
+        }
+        servers.forEach(server => {
+            const row = document.createElement("tr");
+            row.appendChild(createCell(server.id));
+            row.appendChild(createCell(server.hostname));
+            row.appendChild(createCell(server.ipaddress));
+            row.appendChild(createCell(server.os));
+            row.appendChild(createCell(getOwnerName(server)));
+            row.appendChild(createStatusCell(server.status));
+            const actionsCell = document.createElement("td");
+            const actions = el("div", "server-actions");
+            const editButton = el("button", "edit-btn", "Edit");
+            editButton.type = "button";
+            editButton.addEventListener("click", () => showServerEditModal(server));
+            const deleteButton = el("button", "delete-server-btn", "Delete");
+            deleteButton.type = "button";
+            deleteButton.addEventListener("click", () => deleteManagedServer(server, deleteButton));
+            actions.append(editButton, deleteButton);
+            actionsCell.appendChild(actions);
+            row.appendChild(actionsCell);
+            tb.appendChild(row);
+        });
+    } catch (err) {
+        setManagedServersMsg("Error loading servers.", "error-state");
+        if (status) {
+            status.textContent = err.message || "Error loading servers.";
+            status.classList.add("error");
+        }
+    }
+}
+
+async function goToManagedServersPage(page) {
+    const scrollTop = window.scrollY;
+    const scrollLeft = window.scrollX;
+    await loadManagedServers(page);
+    window.scrollTo(scrollLeft, scrollTop);
+}
+
+async function deleteManagedServer(server, button) {
+    const name = server.hostname || `Server #${server.id}`;
+    if (!window.confirm(`Are you sure you want to delete "${name}"?\n\nThis action cannot be undone.`)) return;
+    button.disabled = true;
+    button.textContent = "Deleting...";
+    const status = $("managedServersStatus");
+    if (status) {
+        status.textContent = "Deleting server...";
+        status.classList.remove("success", "error");
+    }
+    try {
+        await fetchJSON(`${API.add}${encodeURIComponent(server.id)}/`, { method: "DELETE" });
+        if (status) {
+            status.textContent = "Server deleted successfully.";
+            status.classList.add("success");
+        }
+        await Promise.all([loadManagedServers(), loadServers()]);
+        if (!$('metricsPage').hidden) await generateServerSelector();
+    } catch (err) {
+        if (status) {
+            status.textContent = err.message || "Failed to delete server.";
+            status.classList.add("error");
+        }
+        button.disabled = false;
+        button.textContent = "Delete";
     }
 }
 
@@ -502,6 +636,7 @@ function showProfilesPage() {
     showPage("profilesPage");
     $("profilesMenuBtn")?.classList.add("active");
     loadProfiles();
+    loadManagedServers();
 }
 
 function showSettingsPage() {
@@ -717,13 +852,31 @@ function createAlertCard(alert) {
     return card;
 }
 
-async function generateServerSelector() {
+function updateMetricsServersPagination(count) {
+    totalMetricsServersPages = Math.max(1, Math.ceil(count / 10));
+    currentMetricsServersPage = Math.min(currentMetricsServersPage, totalMetricsServersPages);
+    const pageStatus = $("metricsServersPageStatus");
+    const previousButton = $("previousMetricsServersPageBtn");
+    const nextButton = $("nextMetricsServersPageBtn");
+    if (pageStatus) pageStatus.textContent = `Page ${currentMetricsServersPage} of ${totalMetricsServersPages}`;
+    if (previousButton) previousButton.disabled = currentMetricsServersPage <= 1;
+    if (nextButton) nextButton.disabled = currentMetricsServersPage >= totalMetricsServersPages;
+}
+
+async function generateServerSelector(page = currentMetricsServersPage) {
     const container = $("serverSelectorContainer");
-    if (!container) return;
+    currentMetricsServersPage = page;
+    const requestId = ++metricsServersRequest;
     clear(container);
     container.appendChild(el("p", null, "Loading servers..."));
     try {
-        const servers = list(await fetchJSON(API.servers));
+        const serversUrl = new URL(API.servers, window.location.origin);
+        serversUrl.searchParams.set("page_size", String(currentMetricsServersPage));
+        serversUrl.searchParams.set("size", "10");
+        const response = await fetchJSON(serversUrl);
+        if (requestId !== metricsServersRequest) return;
+        const servers = list(response);
+        updateMetricsServersPagination(Number.isFinite(Number(response?.count)) ? Number(response.count) : servers.length);
         clear(container);
         if (!servers.length) { container.appendChild(el("p", "empty-state", "No servers found.")); return; }
         servers.forEach((server, i) => {
@@ -731,13 +884,20 @@ async function generateServerSelector() {
             btn.type = "button";
             btn.addEventListener("click", () => {
                 document.querySelectorAll("#serverSelectorContainer .selector-btn").forEach(b => b.classList.remove("active"));
-                btn.classList.add("active");
+                selectedMetricsServerId = server.id;
                 loadChartData(server.id);
             });
             container.appendChild(btn);
-            if (i === 0) btn.click();
+            if (String(server.id) === String(selectedMetricsServerId)) btn.classList.add("active");
         });
+        const selectedButton = Array.from(container.querySelectorAll(".selector-btn")).find((button, index) => String(servers[index]?.id) === String(selectedMetricsServerId));
+        if (selectedButton) {
+            if (servers.some(server => String(server.id) === String(selectedMetricsServerId))) loadChartData(selectedMetricsServerId);
+        } else {
+            container.querySelector(".selector-btn")?.click();
+        }
     } catch {
+        if (requestId !== metricsServersRequest) return;
         clear(container);
         container.appendChild(el("p", "error-state", "Error loading servers."));
     }
@@ -824,7 +984,8 @@ async function updateSelectedServer(event) {
         });
         selectedServerForEdit = updated || { ...selectedServerForEdit, hostname, ipaddress, os, status };
         setStatus("serverEditSaveStatus", "Saved successfully.", "success");
-        await loadServers();
+        await Promise.all([loadServers(), loadManagedServers()]);
+        if (!$('metricsPage').hidden) await generateServerSelector();
         setTimeout(closeServerEditModal, 500);
     } catch (err) {
         setStatus("serverEditSaveStatus", err.message || "Failed to save server.", "error");
@@ -837,8 +998,13 @@ function bindEvents() {
     on("profilesMenuBtn", "click", e => { e.preventDefault(); showProfilesPage(); });
     on("settingsMenuBtn", "click", e => { e.preventDefault(); showSettingsPage(); });
     on("dashboardMenuBtn", "click", e => { e.preventDefault(); showDashboardPage(); });
-    on("refreshServersBtn", "click", loadServers);
+    on("previousServersPageBtn", "click", () => loadServers(currentServersPage - 1));
+    on("nextServersPageBtn", "click", () => loadServers(currentServersPage + 1));
     on("refreshProfilesBtn", "click", loadProfiles);
+    on("previousManagedServersPageBtn", "click", () => goToManagedServersPage(currentManagedServersPage - 1));
+    on("nextManagedServersPageBtn", "click", () => goToManagedServersPage(currentManagedServersPage + 1));
+    on("previousMetricsServersPageBtn", "click", () => generateServerSelector(currentMetricsServersPage - 1));
+    on("nextMetricsServersPageBtn", "click", () => generateServerSelector(currentMetricsServersPage + 1));
     document.querySelectorAll(".cleanup-btn").forEach(button => {
         button.addEventListener("click", () => queueCleanupTask(button.dataset.cleanupTask, button));
     });
