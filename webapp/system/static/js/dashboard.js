@@ -58,15 +58,25 @@ function showAlerts(alerts) {
     });
 }
 
+async function fetchAllServers() {
+    const servers = [];
+    let url = serversAPI;
+    while (url) {
+        const response = await fetch(url, { credentials: "same-origin", headers: { Accept: "application/json" } });
+        if (!response.ok) throw new Error(`Request failed with status ${response.status}`);
+        const data = await response.json();
+        servers.push(...(data.results || data));
+        url = data.next;
+    }
+    return servers;
+}
+
 async function loadData() {
     try {
-        const response = await fetch(serversAPI, { credentials: "same-origin", headers: { Accept: "application/json" } });
-        if (!response.ok) throw new Error(`Request failed with status ${response.status}`);
-        cachedData = await response.json();
-        const serverList = cachedData.results || cachedData;
-        setupServers(serverList);
-        if (serverList.length > 0) {
-            updateUI(serverList[0]);
+        cachedData = await fetchAllServers();
+        setupServers(cachedData);
+        if (cachedData.length > 0) {
+            updateUI(cachedData[0]);
         }
     } catch (err) {
         console.error("API Error:", err);
@@ -166,9 +176,7 @@ async function generateServerSelector() {
     const container = document.getElementById('serverSelectorContainer');
     container.innerHTML = '<p style="color: #94a3b8;">Loading servers...</p>';
     try {
-        const res = await fetch(serversAPI);
-        const servers = await res.json();
-        const serverList = servers.results || servers;
+        const serverList = await fetchAllServers();
         container.innerHTML = '';
         
         serverList.forEach((server, index) => {

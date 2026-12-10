@@ -9,10 +9,10 @@ const API = {
 };
 
 let selectedProfile = null;
+const serversCursors = { next: null, prev: null, stack: [] };
+const metricsCursors = { next: null, prev: null, stack: [] };
 let currentServersPage = 1;
-let totalServersPages = 1;
 let currentMetricsServersPage = 1;
-let totalMetricsServersPages = 1;
 let selectedMetricsServerId = null;
 let metricsServersRequest = 0;
 let currentManagedServersPage = 1;
@@ -295,26 +295,53 @@ function hasActiveAlert(alerts, server) {
     });
 }
 
-function updateServersPagination(count) {
-    totalServersPages = Math.max(1, Math.ceil(count / 10));
-    currentServersPage = Math.min(currentServersPage, totalServersPages);
-    const pageStatus = $("serversPageStatus");
-    const previousButton = $("previousServersPageBtn");
-    const nextButton = $("nextServersPageBtn");
-    if (pageStatus) pageStatus.textContent = `Page ${currentServersPage} of ${totalServersPages}`;
-    if (previousButton) previousButton.disabled = currentServersPage <= 1;
-    if (nextButton) nextButton.disabled = currentServersPage >= totalServersPages;
+function updateCursorPagination(state, data, prefix, page) {
+    const cap = prefix[0].toUpperCase() + prefix.slice(1);
+    const status = $(`${prefix}PageStatus`);
+    const previousButton = $(`previous${cap}PageBtn`);
+    const nextButton = $(`next${cap}PageBtn`);
+    state.next = data?.next || null;
+    state.prev = data?.previous || null;
+    if (status) status.textContent = `Page ${page}`;
+    if (previousButton) previousButton.disabled = !state.stack.length;
+    if (nextButton) nextButton.disabled = !state.next;
 }
 
-async function loadServers(page = currentServersPage) {
+function cursorFrom(url) {
+    return url ? new URL(url, window.location.origin).searchParams.get("cursor") : null;
+}
+
+function stepPage(state, direction, page) {
+    if (direction > 0) {
+        if (!state.next) return null;
+        state.stack.push(page);
+        return { cursor: cursorFrom(state.next), page: page + 1 };
+    }
+    if (!state.stack.length) return null;
+    const target = state.stack.pop();
+    return { cursor: target > 1 ? cursorFrom(state.prev) : null, page: target };
+}
+
+function goToServersPage(direction) {
+    const step = stepPage(serversCursors, direction, currentServersPage);
+    if (step) loadServers(step.cursor, step.page);
+}
+
+function goToMetricsServersPage(direction) {
+    const step = stepPage(metricsCursors, direction, currentMetricsServersPage);
+    if (step) generateServerSelector(step.cursor, step.page);
+}
+
+async function loadServers(cursor = null, page = 1) {
     currentServersPage = page;
+    if (!cursor) serversCursors.stack.length = 0;
     setTableMsg("Loading servers...");
     try {
         const serversUrl = new URL(API.servers, window.location.origin);
-        serversUrl.searchParams.set("page_size", String(currentServersPage));
+        if (cursor) serversUrl.searchParams.set("cursor", cursor);
         const [sd, ad] = await Promise.all([fetchJSON(serversUrl), fetchJSON(API.alerts)]);
         const servers = list(sd), alerts = list(ad);
-        updateServersPagination(Number.isFinite(Number(sd?.count)) ? Number(sd.count) : servers.length);
+        updateCursorPagination(serversCursors, sd, "servers", page);
         const tb = $("tableBody");
         if (!tb) return;
         clear(tb);
@@ -852,31 +879,20 @@ function createAlertCard(alert) {
     return card;
 }
 
-function updateMetricsServersPagination(count) {
-    totalMetricsServersPages = Math.max(1, Math.ceil(count / 10));
-    currentMetricsServersPage = Math.min(currentMetricsServersPage, totalMetricsServersPages);
-    const pageStatus = $("metricsServersPageStatus");
-    const previousButton = $("previousMetricsServersPageBtn");
-    const nextButton = $("nextMetricsServersPageBtn");
-    if (pageStatus) pageStatus.textContent = `Page ${currentMetricsServersPage} of ${totalMetricsServersPages}`;
-    if (previousButton) previousButton.disabled = currentMetricsServersPage <= 1;
-    if (nextButton) nextButton.disabled = currentMetricsServersPage >= totalMetricsServersPages;
-}
-
-async function generateServerSelector(page = currentMetricsServersPage) {
+async function generateServerSelector(cursor = null, page = 1) {
     const container = $("serverSelectorContainer");
     currentMetricsServersPage = page;
+    if (!cursor) metricsCursors.stack.length = 0;
     const requestId = ++metricsServersRequest;
     clear(container);
     container.appendChild(el("p", null, "Loading servers..."));
     try {
         const serversUrl = new URL(API.servers, window.location.origin);
-        serversUrl.searchParams.set("page_size", String(currentMetricsServersPage));
-        serversUrl.searchParams.set("size", "10");
+        if (cursor) serversUrl.searchParams.set("cursor", cursor);
         const response = await fetchJSON(serversUrl);
         if (requestId !== metricsServersRequest) return;
         const servers = list(response);
-        updateMetricsServersPagination(Number.isFinite(Number(response?.count)) ? Number(response.count) : servers.length);
+        updateCursorPagination(metricsCursors, response, "metricsServers", page);
         clear(container);
         if (!servers.length) { container.appendChild(el("p", "empty-state", "No servers found.")); return; }
         servers.forEach((server, i) => {
@@ -998,13 +1014,13 @@ function bindEvents() {
     on("profilesMenuBtn", "click", e => { e.preventDefault(); showProfilesPage(); });
     on("settingsMenuBtn", "click", e => { e.preventDefault(); showSettingsPage(); });
     on("dashboardMenuBtn", "click", e => { e.preventDefault(); showDashboardPage(); });
-    on("previousServersPageBtn", "click", () => loadServers(currentServersPage - 1));
-    on("nextServersPageBtn", "click", () => loadServers(currentServersPage + 1));
+    on("previousServersPageBtn", "click", () => goToServersPage(-1));
+    on("nextServersPageBtn", "click", () => goToServersPage(1));
     on("refreshProfilesBtn", "click", loadProfiles);
     on("previousManagedServersPageBtn", "click", () => goToManagedServersPage(currentManagedServersPage - 1));
     on("nextManagedServersPageBtn", "click", () => goToManagedServersPage(currentManagedServersPage + 1));
-    on("previousMetricsServersPageBtn", "click", () => generateServerSelector(currentMetricsServersPage - 1));
-    on("nextMetricsServersPageBtn", "click", () => generateServerSelector(currentMetricsServersPage + 1));
+    on("previousMetricsServersPageBtn", "click", () => goToMetricsServersPage(-1));
+    on("nextMetricsServersPageBtn", "click", () => goToMetricsServersPage(1));
     document.querySelectorAll(".cleanup-btn").forEach(button => {
         button.addEventListener("click", () => queueCleanupTask(button.dataset.cleanupTask, button));
     });

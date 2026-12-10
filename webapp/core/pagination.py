@@ -3,7 +3,7 @@
 # See the LICENSE file in the project root for the full license text.
 # Copyright (C) 2026 arvin, arvinrjb13@gmail.com
 
-from rest_framework.pagination import PageNumberPagination, LimitOffsetPagination
+from rest_framework.pagination import PageNumberPagination, LimitOffsetPagination, CursorPagination
 
 class PagePagination(PageNumberPagination):
     page_size = 10
@@ -18,3 +18,8 @@ class ApiPagination(LimitOffsetPagination):
     offset_query_param = 'offset'
     max_limit = 100
 
+
+class ServersCursorPagination(CursorPagination):
+    page_size = 10
+    ordering = "-lastseen"
+    cursor_query_param = 'cursor'

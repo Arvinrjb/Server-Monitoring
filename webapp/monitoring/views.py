@@ -17,7 +17,7 @@ from monitoring.models import ServerStatus
 from monitoring.serializers import DashboardSerializer, AgentSerializer
 from logs.models import Logs
 from system.models import Server
-from core.pagination import PagePagination
+from core.pagination import ServersCursorPagination
 from core.AlertManager import AlertsManager_CPU, AlertsManager_RAM, AlertsManager_DISK
 from core.Permissions import IsOwnerOrAdmin
 
@@ -32,7 +32,7 @@ from core.Permissions import IsOwnerOrAdmin
 )
 class DashboardViewSet(ReadOnlyModelViewSet):
     serializer_class = DashboardSerializer
-    pagination_class = PagePagination
+    pagination_class = ServersCursorPagination
     authentication_classes = [
         authentication.SessionAuthentication,
     ]
