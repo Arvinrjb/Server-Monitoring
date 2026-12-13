@@ -9,8 +9,9 @@ from django.views import View
 from django.core.cache import cache
 from rest_framework import status, viewsets, mixins
 from rest_framework.response import Response
-from rest_framework import status, permissions, authentication
+from rest_framework import status, authentication
 from rest_framework.permissions import AllowAny
+from rest_framework.throttling import ScopedRateThrottle
 from core.Permissions import IsOwnerOrAdmin
 from accounts.forms import RegisterForm
 from accounts.serializers import RegisterSerializer, ProfileSerializer
@@ -24,6 +25,8 @@ class ProfileViewSet(
     mixins.DestroyModelMixin,
     viewsets.GenericViewSet
 ):
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "server_owner"
     authentication_classes = [
         authentication.SessionAuthentication,
     ]
@@ -91,6 +94,8 @@ class RegisterApiView(
     mixins.CreateModelMixin,
     viewsets.GenericViewSet
 ):
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "register"
     serializer_class = RegisterSerializer
     permission_classes = [
         AllowAny
@@ -117,7 +122,6 @@ class RegisterApiView(
 
 class login_user(View):
     def get(self, request):
-        print("Test")
         if request.user.is_authenticated:
             return redirect('/')
         return render(request, 'registration/login.html')

@@ -7,6 +7,7 @@ from django.core.cache import cache
 from rest_framework.views import APIView
 from rest_framework.viewsets import ReadOnlyModelViewSet
 from rest_framework.response import Response
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework import status, authentication
 from rest_framework.filters import SearchFilter, OrderingFilter
 from logs.serializers import ViewLogSerializer, LogBatchSerializer
@@ -15,7 +16,10 @@ from system.models import Server
 from core.pagination import ApiPagination
 from core.Permissions import IsOwnerOrAdmin
 
+
 class AgentLog(APIView):
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "agent"
     permission_classes = []
     authentication_classes = []
     def post(self, request):
@@ -66,6 +70,8 @@ class AgentLog(APIView):
 
 
 class LogsViewSet(ReadOnlyModelViewSet):
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "server_owner"
     pagination_class = ApiPagination
     authentication_classes = [
         authentication.SessionAuthentication,

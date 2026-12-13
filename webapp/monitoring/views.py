@@ -9,6 +9,7 @@ from django.core.cache import cache
 from django.db.models import Prefetch, Avg
 from django.db.models.expressions import RawSQL
 from rest_framework import authentication, status
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.viewsets import ReadOnlyModelViewSet
@@ -31,6 +32,8 @@ from core.Permissions import IsOwnerOrAdmin
     )
 )
 class DashboardViewSet(ReadOnlyModelViewSet):
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "server_owner"
     serializer_class = DashboardSerializer
     pagination_class = ServersCursorPagination
     authentication_classes = [
@@ -111,6 +114,8 @@ class DashboardViewSet(ReadOnlyModelViewSet):
 
 
 class AddStatus(APIView):
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "agent"
     authentication_classes = []
     permission_classes = []
     @extend_schema(
@@ -160,6 +165,8 @@ class AddStatus(APIView):
 
 
 class ServerChartAPIView(APIView):
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "server_owner"
     authentication_classes=[
         authentication.SessionAuthentication,
     ]

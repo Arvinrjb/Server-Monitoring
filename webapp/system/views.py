@@ -10,6 +10,7 @@ from django.contrib.auth.mixins import LoginRequiredMixin
 from rest_framework.viewsets import ModelViewSet
 from rest_framework.response import Response
 from rest_framework import authentication
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.filters import SearchFilter
 from django_filters.rest_framework import DjangoFilterBackend
 from drf_spectacular.utils import extend_schema, extend_schema_view
@@ -71,6 +72,8 @@ class Servers(
     )
 )
 class AddServerViewSet(ModelViewSet):
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "server_owner"
     serializer_class = ServerSerializer
     pagination_class = PagePagination
     authentication_classes = [

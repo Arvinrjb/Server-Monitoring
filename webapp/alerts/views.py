@@ -3,6 +3,7 @@
 # Copyright (C) 2026 arvin, arvinrjb13@gmail.com
 
 from rest_framework.viewsets import ReadOnlyModelViewSet
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework import authentication
 from alerts.models import Alert
 from alerts.serializers import ShowAlertsSerializer
@@ -10,6 +11,8 @@ from core.Permissions import IsOwnerOrAdmin
 
 
 class AlertViewSet(ReadOnlyModelViewSet):
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "server_owner"
     authentication_classes = [
         authentication.SessionAuthentication,
     ]
