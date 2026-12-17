@@ -1,11 +1,26 @@
-const serverSelect = document.getElementById("serverSelect");
 const serversAPI = "/api/servers/";
 const API_ALERTS = "/api/alerts/";
 
-let cachedData = [];
 let performanceChart = null;
 const SPEED_UNIT_STORAGE_KEY = "networkSpeedUnit";
 let speedUnit = localStorage.getItem(SPEED_UNIT_STORAGE_KEY) || "MB";
+
+const dashboardCursors = { next: null, prev: null, stack: [] };
+const metricsCursors = { next: null, prev: null, stack: [] };
+let currentDashboardServersPage = 1;
+let currentMetricsServersPage = 1;
+let selectedDashboardServer = null;
+let selectedMetricsServerId = null;
+
+function $(id) { return document.getElementById(id); }
+function el(tag, cls, txt) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (txt !== undefined) e.textContent = txt;
+    return e;
+}
+function clear(elem) { while (elem.firstChild) elem.removeChild(elem.firstChild); }
+function list(d) { return Array.isArray(d) ? d : Array.isArray(d?.results) ? d.results : []; }
 
 function formatSpeed(value) {
     if (value == null || value === "") return "N/A";
@@ -13,6 +28,13 @@ function formatSpeed(value) {
     if (!Number.isFinite(bytesPerSecond)) return `0 ${speedUnit}/s`;
     const divisor = speedUnit === "GB" ? 1024 ** 3 : 1024 ** 2;
     return `${(bytesPerSecond / divisor).toLocaleString(undefined, { maximumFractionDigits: 2 })} ${speedUnit}/s`;
+}
+
+function formatUptime(value) {
+    if (value == null || value === "") return "N/A";
+    const seconds = Number(value);
+    if (!Number.isFinite(seconds) || seconds < 0) return "N/A";
+    return `${Math.floor(seconds / 86400)}d ${Math.floor(seconds % 86400 / 3600)}h ${Math.floor(seconds % 3600 / 60)}m ${Math.floor(seconds % 60)}s`;
 }
 
 async function loadAlerts() {
@@ -30,7 +52,8 @@ async function loadAlerts() {
 }
 
 function showAlerts(alerts) {
-    const container = document.getElementById('alertsContainer');
+    const container = $('alertsContainer');
+    if (!container) return;
     container.innerHTML = '';
     alerts.forEach(alert => {
         if (alert.is_active){
@@ -58,39 +81,170 @@ function showAlerts(alerts) {
     });
 }
 
-async function fetchAllServers() {
-    const servers = [];
-    let url = serversAPI;
-    while (url) {
-        const response = await fetch(url, { credentials: "same-origin", headers: { Accept: "application/json" } });
-        if (!response.ok) throw new Error(`Request failed with status ${response.status}`);
-        const data = await response.json();
-        servers.push(...(data.results || data));
-        url = data.next;
+function cursorFrom(urlStr) {
+    if (!urlStr) return null;
+    try {
+        const u = new URL(urlStr, window.location.origin);
+        return u.searchParams.get("cursor");
+    } catch {
+        return null;
     }
-    return servers;
 }
 
-async function loadData() {
+function updateCursorPagination(state, data, prefix, page) {
+    state.next = data?.next || null;
+    state.prev = data?.previous || null;
+    const status = $(`${prefix}ServersPageStatus`);
+    const prevBtn = $(`previous${prefix.charAt(0).toUpperCase() + prefix.slice(1)}ServersPageBtn`);
+    const nextBtn = $(`next${prefix.charAt(0).toUpperCase() + prefix.slice(1)}ServersPageBtn`);
+    if (status) status.textContent = `Page ${page}`;
+    if (prevBtn) prevBtn.disabled = !state.prev && page <= 1;
+    if (nextBtn) nextBtn.disabled = !state.next;
+}
+
+function stepPage(state, direction, page) {
+    if (direction > 0 && state.next) {
+        state.stack.push(page);
+        return { cursor: cursorFrom(state.next), page: page + 1 };
+    }
+    if (direction < 0 && state.stack.length > 0) {
+        const prevPage = state.stack.pop();
+        return { cursor: prevPage > 1 ? cursorFrom(state.prev) : null, page: prevPage };
+    }
+    return null;
+}
+
+function goToDashboardServersPage(direction) {
+    const step = stepPage(dashboardCursors, direction, currentDashboardServersPage);
+    if (step) generateDashboardServerSelector(step.cursor, step.page);
+}
+
+function goToMetricsServersPage(direction) {
+    const step = stepPage(metricsCursors, direction, currentMetricsServersPage);
+    if (step) generateMetricsServerSelector(step.cursor, step.page);
+}
+
+async function generateDashboardServerSelector(cursor = null, page = 1) {
+    const container = $("dashboardServerSelectorContainer");
+    if (!container) return;
+    currentDashboardServersPage = page;
+    if (!cursor) dashboardCursors.stack.length = 0;
+    clear(container);
+    container.appendChild(el("p", null, "Loading servers..."));
     try {
-        cachedData = await fetchAllServers();
-        setupServers(cachedData);
-        if (cachedData.length > 0) {
-            updateUI(cachedData[0]);
+        const url = new URL(serversAPI, window.location.origin);
+        if (cursor) url.searchParams.set("cursor", cursor);
+        const res = await fetch(url, { credentials: "same-origin", headers: { Accept: "application/json" } });
+        if (!res.ok) throw new Error(`Request failed with status ${res.status}`);
+        const data = await res.json();
+        const servers = list(data);
+        updateCursorPagination(dashboardCursors, data, "dashboard", page);
+        clear(container);
+        if (!servers.length) {
+            container.appendChild(el("p", "empty-state", "No servers found."));
+            return;
+        }
+        servers.forEach((server, i) => {
+            const btn = el("button", "selector-btn", server.hostname || `Server ${i + 1}`);
+            btn.type = "button";
+            btn.style.padding = "6px 12px";
+            btn.style.background = "#1f2937";
+            btn.style.color = "#fff";
+            btn.style.border = "1px solid #374151";
+            btn.style.borderRadius = "6px";
+            btn.style.cursor = "pointer";
+            btn.addEventListener("click", () => {
+                container.querySelectorAll("button").forEach(b => {
+                    b.style.background = "#1f2937";
+                    b.style.borderColor = "#374151";
+                });
+                btn.style.background = "#3b82f6";
+                btn.style.borderColor = "#60a5fa";
+                selectedDashboardServer = server;
+                updateUI(server);
+            });
+            container.appendChild(btn);
+            if (selectedDashboardServer && String(server.id) === String(selectedDashboardServer.id)) {
+                btn.style.background = "#3b82f6";
+                btn.style.borderColor = "#60a5fa";
+            }
+        });
+        if (!selectedDashboardServer && servers.length > 0) {
+            selectedDashboardServer = servers[0];
+            container.querySelector("button")?.click();
+        } else if (selectedDashboardServer) {
+            const activeBtn = Array.from(container.querySelectorAll("button")).find((b, idx) => String(servers[idx]?.id) === String(selectedDashboardServer.id));
+            if (activeBtn) {
+                activeBtn.style.background = "#3b82f6";
+                activeBtn.style.borderColor = "#60a5fa";
+            }
         }
     } catch (err) {
-        console.error("API Error:", err);
+        clear(container);
+        container.appendChild(el("p", "error-state", "Error loading servers."));
     }
 }
 
-function setupServers(data) {
-    serverSelect.innerHTML = "";
-    data.forEach((server, index) => {
-        const option = document.createElement("option");
-        option.value = index; 
-        option.textContent = `${server.hostname} (${server.ipaddress})`;
-        serverSelect.appendChild(option);
-    });
+async function generateMetricsServerSelector(cursor = null, page = 1) {
+    const container = $("serverSelectorContainer");
+    if (!container) return;
+    currentMetricsServersPage = page;
+    if (!cursor) metricsCursors.stack.length = 0;
+    clear(container);
+    container.appendChild(el("p", null, "Loading servers..."));
+    try {
+        const url = new URL(serversAPI, window.location.origin);
+        if (cursor) url.searchParams.set("cursor", cursor);
+        const res = await fetch(url, { credentials: "same-origin", headers: { Accept: "application/json" } });
+        if (!res.ok) throw new Error(`Request failed with status ${res.status}`);
+        const data = await res.json();
+        const servers = list(data);
+        updateCursorPagination(metricsCursors, data, "metrics", page);
+        clear(container);
+        if (!servers.length) {
+            container.appendChild(el("p", "empty-state", "No servers found."));
+            return;
+        }
+        servers.forEach((server, i) => {
+            const btn = el("button", "selector-btn", server.hostname || `Server ${i + 1}`);
+            btn.type = "button";
+            btn.style.padding = "6px 12px";
+            btn.style.background = "#1f2937";
+            btn.style.color = "#fff";
+            btn.style.border = "1px solid #374151";
+            btn.style.borderRadius = "6px";
+            btn.style.cursor = "pointer";
+            btn.addEventListener("click", () => {
+                container.querySelectorAll("button").forEach(b => {
+                    b.style.background = "#1f2937";
+                    b.style.borderColor = "#374151";
+                });
+                btn.style.background = "#3b82f6";
+                btn.style.borderColor = "#60a5fa";
+                selectedMetricsServerId = server.id;
+                loadChartData(server.id);
+            });
+            container.appendChild(btn);
+            if (String(server.id) === String(selectedMetricsServerId)) {
+                btn.style.background = "#3b82f6";
+                btn.style.borderColor = "#60a5fa";
+            }
+        });
+        if (!selectedMetricsServerId && servers.length > 0) {
+            selectedMetricsServerId = servers[0].id;
+            container.querySelector("button")?.click();
+        } else if (selectedMetricsServerId) {
+            const activeBtn = Array.from(container.querySelectorAll("button")).find((b, idx) => String(servers[idx]?.id) === String(selectedMetricsServerId));
+            if (activeBtn) {
+                activeBtn.style.background = "#3b82f6";
+                activeBtn.style.borderColor = "#60a5fa";
+                loadChartData(selectedMetricsServerId);
+            }
+        }
+    } catch (err) {
+        clear(container);
+        container.appendChild(el("p", "error-state", "Error loading servers."));
+    }
 }
 
 function updateUI(item) {
@@ -119,13 +273,13 @@ function updateUI(item) {
         document.querySelector(".cards .card:nth-child(5) p").innerText = formatSpeed(server.network_out);
         document.querySelector(".info-box:nth-child(3) p").innerText = formatUptime(server.uptime_seconds);
         document.querySelector(".info-box:nth-child(4) p").innerText = server.process_count ?? "0";
-    }else{
+    } else {
         document.querySelector(".cpu-progress").style.width = 0;
         document.querySelector(".ram-progress").style.width = 0;
         document.querySelector(".disk-progress").style.width = 0;
-        document.querySelector(".cards .card:nth-child(1) p").innerText = 0 + "%";
-        document.querySelector(".cards .card:nth-child(2) p").innerText = 0 + "%";
-        document.querySelector(".cards .card:nth-child(3) p").innerText = 0 + "%";
+        document.querySelector(".cards .card:nth-child(1) p").innerText = "0%";
+        document.querySelector(".cards .card:nth-child(2) p").innerText = "0%";
+        document.querySelector(".cards .card:nth-child(3) p").innerText = "0%";
         document.querySelector(".cards .card:nth-child(4) p").innerText = formatSpeed(0);
         document.querySelector(".cards .card:nth-child(5) p").innerText = formatSpeed(0);
         document.querySelector(".info-box:nth-child(3) p").innerText = "0d 0h 0m 0s";
@@ -133,96 +287,57 @@ function updateUI(item) {
     }
 
     document.querySelector(".server-header h2").innerText = item.hostname;
-    console.log(item)
-    document.querySelector(".server-header h3").innerText = "Agent Token: " + item.agent_token;
+    document.querySelector(".server-header h3").innerText = "Agent Token: " + (item.agent_token || "-");
     document.querySelector(".info-box:nth-child(1) p").innerText = item.ipaddress;
     document.querySelector(".info-box:nth-child(2) p").innerText = item.os;
 }
 
 function showDashboardPage() {
-    document.getElementById('metricsPage').style.display = 'none';
-    document.getElementById('settingsPage').style.display = 'none';
-    document.getElementById('dashboardView').style.display = 'block';
+    $('metricsPage').style.display = 'none';
+    $('settingsPage').style.display = 'none';
+    $('dashboardView').style.display = 'block';
     document.querySelectorAll('.menu a').forEach(a => a.classList.remove('active'));
-    document.getElementById('dashboardMenuBtn').classList.add('active');
+    $('dashboardMenuBtn').classList.add('active');
+    generateDashboardServerSelector();
 }
 
 function showMetricsPage() {
-    document.getElementById('dashboardView').style.display = 'none';
-    document.getElementById('metricsPage').style.display = 'block';
-    document.getElementById('settingsPage').style.display = 'none';
+    $('dashboardView').style.display = 'none';
+    $('metricsPage').style.display = 'block';
+    $('settingsPage').style.display = 'none';
     document.querySelectorAll('.menu a').forEach(a => a.classList.remove('active'));
-    document.getElementById('metricsMenuBtn').classList.add('active');
-    generateServerSelector();
-}
-
-function formatUptime(value) {
-    if (value == null || value === "") return "N/A";
-    const seconds = Number(value);
-    if (!Number.isFinite(seconds) || seconds < 0) return "N/A";
-    return `${Math.floor(seconds / 86400)}d ${Math.floor(seconds % 86400 / 3600)}h ${Math.floor(seconds % 3600 / 60)}m ${Math.floor(seconds % 60)}s`;
+    $('metricsMenuBtn').classList.add('active');
+    generateMetricsServerSelector();
 }
 
 function showSettingsPage() {
-    document.getElementById('dashboardView').style.display = 'none';
-    document.getElementById('metricsPage').style.display = 'none';
-    document.getElementById('settingsPage').style.display = 'block';
+    $('dashboardView').style.display = 'none';
+    $('metricsPage').style.display = 'none';
+    $('settingsPage').style.display = 'block';
     document.querySelectorAll('.menu a').forEach(a => a.classList.remove('active'));
-    document.getElementById('settingsMenuBtn').classList.add('active');
-    document.getElementById('speedUnitSelect').value = speedUnit;
-}
-
-async function generateServerSelector() {
-    const container = document.getElementById('serverSelectorContainer');
-    container.innerHTML = '<p style="color: #94a3b8;">Loading servers...</p>';
-    try {
-        const serverList = await fetchAllServers();
-        container.innerHTML = '';
-        
-        serverList.forEach((server, index) => {
-            const btn = document.createElement('button');
-            btn.textContent = server.hostname;
-            btn.className = 'view-btn';
-            btn.onclick = () => {
-                document.querySelectorAll('#serverSelectorContainer .view-btn').forEach(b => {
-                    b.style.background = '#1e293b';
-                    b.style.color = '#cbd5e1';
-                });
-                btn.style.background = '#0ea5e9'; 
-                btn.style.color = '#ffffff';
-                loadChartData(server.id);
-            };
-            container.appendChild(btn);
-            if (index === 0) btn.click();
-        });
-    } catch (error) {
-        console.error("Error generating server selector:", error);
-    }
+    $('settingsMenuBtn').classList.add('active');
+    $('speedUnitSelect').value = speedUnit;
 }
 
 async function loadChartData(serverId) {
+    const canvas = $('metricsChart');
+    if (!canvas || typeof Chart === "undefined") return;
     try {
         const res = await fetch(`${serversAPI}${encodeURIComponent(serverId)}/chart/`, { credentials: "same-origin", headers: { Accept: "application/json" } });
         if (!res.ok) throw new Error(`Request failed with status ${res.status}`);
         const data = await res.json();
-        const labels = data.map(item => item.time);
-        const cpuData = data.map(item => item.cpu);
-        const ramData = data.map(item => item.ram);
-        const diskData = data.map(item => item.disk);
-        const ctx = document.getElementById('metricsChart').getContext('2d');
-        
+        const items = Array.isArray(data) ? data : list(data);
         if (performanceChart) {
             performanceChart.destroy();
         }
-        
-        performanceChart = new Chart(ctx, {
+        performanceChart = new Chart(canvas.getContext('2d'), {
             type: 'line', 
             data: {
-                labels: labels,
+                labels: items.map(i => i.time),
                 datasets: [
                     {
                         label: 'CPU Usage (%)',
-                        data: cpuData,
+                        data: items.map(i => Math.min(100, Math.max(0, Number(i.cpu) || 0))),
                         borderColor: '#f59e0b', 
                         backgroundColor: 'rgba(245, 158, 11, 0.1)',
                         borderWidth: 2,
@@ -230,7 +345,7 @@ async function loadChartData(serverId) {
                     },
                     {
                         label: 'RAM Usage (%)',
-                        data: ramData,
+                        data: items.map(i => Math.min(100, Math.max(0, Number(i.ram) || 0))),
                         borderColor: '#10b981', 
                         backgroundColor: 'rgba(16, 185, 129, 0.1)',
                         borderWidth: 2,
@@ -238,7 +353,7 @@ async function loadChartData(serverId) {
                     },
                     {
                         label: 'Disk Usage (%)',
-                        data: diskData,
+                        data: items.map(i => Math.min(100, Math.max(0, Number(i.disk) || 0))),
                         borderColor: '#0ea5e9',
                         backgroundColor: 'rgba(14, 165, 233, 0.1)',
                         borderWidth: 2,
@@ -271,23 +386,29 @@ async function loadChartData(serverId) {
     }
 }
 
-serverSelect.addEventListener("change", (e) => {
-    const index = e.target.value;
-    const serverList = cachedData.results || cachedData;
-    updateUI(serverList[index]);
-});
-
 document.addEventListener('DOMContentLoaded', () => {
     const unitSelect = document.getElementById('speedUnitSelect');
-    unitSelect.value = speedUnit;
-    unitSelect.addEventListener('change', () => {
-        speedUnit = unitSelect.value;
-        localStorage.setItem(SPEED_UNIT_STORAGE_KEY, speedUnit);
-        const serverList = cachedData.results || cachedData;
-        if (serverList.length) updateUI(serverList[serverSelect.value || 0]);
-    });
+    if (unitSelect) {
+        unitSelect.value = speedUnit;
+        unitSelect.addEventListener('change', () => {
+            speedUnit = unitSelect.value;
+            localStorage.setItem(SPEED_UNIT_STORAGE_KEY, speedUnit);
+        });
+    }
+
+    const prevDashBtn = $("previousDashboardServersPageBtn");
+    const nextDashBtn = $("nextDashboardServersPageBtn");
+    if (prevDashBtn) prevDashBtn.addEventListener("click", () => goToDashboardServersPage(-1));
+    if (nextDashBtn) nextDashBtn.addEventListener("click", () => goToDashboardServersPage(1));
+
+    const prevMetBtn = $("previousMetricsServersPageBtn");
+    const nextMetBtn = $("nextMetricsServersPageBtn");
+    if (prevMetBtn) prevMetBtn.addEventListener("click", () => goToMetricsServersPage(-1));
+    if (nextMetBtn) nextMetBtn.addEventListener("click", () => goToMetricsServersPage(1));
+
     loadAlerts();
-    loadData();
+    generateDashboardServerSelector();
+
     if (window.location.hash === '#metricsPage') {
         showMetricsPage();
     }

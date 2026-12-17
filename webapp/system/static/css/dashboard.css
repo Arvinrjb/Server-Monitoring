@@ -165,9 +165,33 @@ body {
 
 .topbar {
     display: flex;
-    justify-content: space-between;
-    align-items: center;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 16px;
     margin-bottom: 32px;
+}
+
+.topbar > div:first-child {
+    flex-shrink: 0;
+}
+
+.topbar > div:last-child {
+    width: 100%;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+}
+
+.topbar .server-selector {
+    justify-content: flex-start;
+    margin-bottom: 0;
+}
+
+.topbar .pagination-controls {
+    width: 100%;
+    justify-content: flex-end;
+    margin-top: 8px;
 }
 
 .topbar h1 {
@@ -389,6 +413,54 @@ body {
     color: #fff;
 }
 
+.selector-btn {
+    padding: 9px 16px;
+    background: #0ea5e9;
+    color: #fff;
+    border: none;
+    border-radius: 6px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.2s ease, transform 0.2s ease;
+}
+
+.selector-btn:hover {
+    background: #0284c7;
+    transform: translateY(-1px);
+}
+
+.selector-btn.active {
+    background: #10b981;
+}
+
+.server-selector {
+    margin-bottom: 20px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.pagination-controls {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 12px;
+    margin-top: 16px;
+    margin-bottom: 20px;
+}
+
+.pagination-controls button:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+    transform: none;
+}
+
+.pagination-controls span {
+    color: #94a3b8;
+    font-size: 14px;
+}
+
 @media (max-width: 1400px) {
     .cards, .server-info {
         grid-template-columns: repeat(2, 1fr);
@@ -405,6 +477,8 @@ body {
 @media (max-width: 768px) {
     .cards, .server-info { grid-template-columns: 1fr; }
     .topbar { flex-direction: column; align-items: flex-start; gap: 16px; }
+    .topbar > div:last-child { width: 100%; align-items: flex-start; }
+    .topbar .server-selector { justify-content: flex-start; }
     .server-selector { width: 100%; }
     .server-selector select { width: 100%; }
 }

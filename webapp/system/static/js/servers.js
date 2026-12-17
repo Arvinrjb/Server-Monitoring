@@ -7,6 +7,13 @@ const editServerForm = document.getElementById("editServerForm");
 const logsModal = document.getElementById("logsModal");
 const logsContainer = document.getElementById("logsContainer");
 const logsServerName = document.getElementById("logsServerName");
+const prevPageBtn = document.getElementById("prevPageBtn");
+const nextPageBtn = document.getElementById("nextPageBtn");
+const pageStatus = document.getElementById("pageStatus");
+
+let currentPage = 1;
+const pageSize = 100;
+let totalPages = 1;
 
 function getCookie(name) {
     let cookieValue = null;
@@ -23,12 +30,20 @@ function getCookie(name) {
     return cookieValue;
 }
 
-async function loadServers() {
+async function loadServers(page = 1) {
+    currentPage = page;
     try {
-        const response = await fetch("/api/addserver/");
+        const response = await fetch(`/api/addserver/?page_size=${currentPage}&size=${pageSize}`, { credentials: "same-origin", headers: { Accept: "application/json" } });
+        if (!response.ok) throw new Error(`Request failed with status ${response.status}`);
         const data = await response.json();
         const servers = data.results || data;
+        const totalCount = Number.isFinite(Number(data.count)) ? Number(data.count) : servers.length;
         
+        totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
+        if (pageStatus) pageStatus.textContent = `Page ${currentPage} of ${totalPages}`;
+        if (prevPageBtn) prevPageBtn.disabled = currentPage <= 1;
+        if (nextPageBtn) nextPageBtn.disabled = currentPage >= totalPages;
+
         serverContainer.innerHTML = "";
         if (!servers || servers.length === 0) {
             serverContainer.innerHTML = '<div style="padding: 20px; text-align: center; color: #64748b;">No servers found.</div>';
@@ -53,6 +68,18 @@ async function loadServers() {
     } catch (error) { console.error("Error loading servers:", error); }
 }
 
+if (prevPageBtn) {
+    prevPageBtn.addEventListener("click", () => {
+        if (currentPage > 1) loadServers(currentPage - 1);
+    });
+}
+
+if (nextPageBtn) {
+    nextPageBtn.addEventListener("click", () => {
+        if (currentPage < totalPages) loadServers(currentPage + 1);
+    });
+}
+
 serverForm.addEventListener("submit", async (e) => {
     e.preventDefault();
     const csrftoken = getCookie('csrftoken');
@@ -71,7 +98,7 @@ serverForm.addEventListener("submit", async (e) => {
     if (response.ok) {
         serverModal.style.display = "none";
         serverForm.reset();
-        loadServers();
+        loadServers(1);
     }
 });
 
@@ -101,14 +128,14 @@ editServerForm.addEventListener("submit", async (e) => {
 
     if (response.ok) {
         editServerModal.style.display = 'none';
-        loadServers();
+        loadServers(currentPage);
     }
 });
 
 async function deleteServer(id) {
     if (!confirm("Are you sure?")) return;
     await fetch(`/api/addserver/${id}/`, { method: "DELETE", headers: { "X-CSRFToken": getCookie('csrftoken') } });
-    loadServers();
+    loadServers(currentPage);
 }
 
 function showLogs(serverId, hostname) {
@@ -131,8 +158,8 @@ addServerBtn.addEventListener("click", () => serverModal.style.display = "flex")
 
 window.addEventListener("click", (e) => {
     if (e.target === serverModal) serverModal.style.display = "none";
-    if (e.target === editServerModal) editServerModal.style.display = "none";
+    if (e.target === editServerModal) serverModal.style.display = "none";
     if (e.target === logsModal) logsModal.style.display = "none";
 });
 
-document.addEventListener("DOMContentLoaded", loadServers);
+document.addEventListener("DOMContentLoaded", () => loadServers(1));
