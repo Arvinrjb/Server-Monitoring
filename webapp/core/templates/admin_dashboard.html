@@ -25,10 +25,10 @@
         <div class="sidebar-footer">
             <div class="user-profile">
                 <div class="user-avatar">
-                    {{ request.user.first_name|default:request.user.username|first|upper }}
+                    {{ request.user.first_name|default:request.user.email|first|upper }}
                 </div>
                 <div class="user-info">
-                    <span class="user-name">{{ request.user.first_name|default:request.user.username }}</span>
+                    <span class="user-name">{{ request.user.first_name|default:request.user.email }}</span>
                     <span class="user-role">System Administrator</span>
                 </div>
             </div>

@@ -54,30 +54,68 @@ async function loadAlerts() {
 function showAlerts(alerts) {
     const container = $('alertsContainer');
     if (!container) return;
-    container.innerHTML = '';
-    alerts.forEach(alert => {
-        if (alert.is_active){
-            const alertEl = document.createElement('div');
-            alertEl.className = `alert-item ${alert.level}`;
-            const icon = document.createElement("span");
-            icon.className = "alert-icon";
-            icon.textContent = "⚠️";
-            const content = document.createElement("div");
-            content.className = "alert-content";
-            [["alert-title", alert.title], ["alert-server", `Server: ${alert.server_name || "N/A"}`], ["alert-message", alert.message]].forEach(([className, value]) => {
-                const line = document.createElement("div");
-                line.className = className;
-                line.textContent = value || "";
-                content.appendChild(line);
-            });
-            const close = document.createElement("button");
-            close.className = "close-alert";
-            close.type = "button";
-            close.textContent = "×";
-            close.addEventListener("click", () => alertEl.remove());
-            alertEl.append(icon, content, close);
-            container.appendChild(alertEl);
+
+    const activeAlerts = alerts.filter(alert => alert.is_active);
+    clear(container);
+    if (!activeAlerts.length) return;
+
+    const toolbar = el("div", "alerts-toolbar");
+    const summary = el("div", "alerts-summary");
+    const dot = el("span", "alerts-summary-dot");
+    dot.setAttribute("aria-hidden", "true");
+    const countLabel = el(
+        "span",
+        "alerts-count",
+        `${activeAlerts.length} active alert${activeAlerts.length === 1 ? "" : "s"}`
+    );
+    countLabel.setAttribute("aria-live", "polite");
+    summary.append(dot, countLabel);
+
+    const dismissAll = el("button", "dismiss-all-btn");
+    dismissAll.type = "button";
+    dismissAll.setAttribute("aria-label", "Dismiss all active alerts");
+    const dismissIcon = el("span", "dismiss-all-icon", "✕");
+    dismissIcon.setAttribute("aria-hidden", "true");
+    dismissAll.append(dismissIcon, el("span", null, "Dismiss all"));
+
+    const alertList = el("div", "alerts-list");
+
+    const removeAlert = (alertEl) => {
+        alertEl.remove();
+        const remaining = alertList.querySelectorAll(".alert-item").length;
+        if (!remaining) {
+            clear(container);
+            return;
         }
+        countLabel.textContent = `${remaining} active alert${remaining === 1 ? "" : "s"}`;
+    };
+
+    dismissAll.addEventListener("click", () => clear(container));
+    toolbar.append(summary, dismissAll);
+    container.append(toolbar, alertList);
+
+    activeAlerts.forEach(alert => {
+        const alertEl = document.createElement('div');
+        alertEl.className = `alert-item ${alert.level}`;
+        const icon = document.createElement("span");
+        icon.className = "alert-icon";
+        icon.textContent = "⚠️";
+        const content = document.createElement("div");
+        content.className = "alert-content";
+        [["alert-title", alert.title], ["alert-server", `Server: ${alert.server_name || "N/A"}`], ["alert-message", alert.message]].forEach(([className, value]) => {
+            const line = document.createElement("div");
+            line.className = className;
+            line.textContent = value || "";
+            content.appendChild(line);
+        });
+        const close = document.createElement("button");
+        close.className = "close-alert";
+        close.type = "button";
+        close.setAttribute("aria-label", `Dismiss ${alert.title || "alert"}`);
+        close.textContent = "×";
+        close.addEventListener("click", () => removeAlert(alertEl));
+        alertEl.append(icon, content, close);
+        alertList.appendChild(alertEl);
     });
 }
 

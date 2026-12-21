@@ -4,7 +4,7 @@
 
 from rest_framework.viewsets import ReadOnlyModelViewSet
 from rest_framework.throttling import ScopedRateThrottle
-from rest_framework import authentication
+from rest_framework import authentication, permissions
 from alerts.models import Alert
 from alerts.serializers import ShowAlertsSerializer
 from core.Permissions import IsOwnerOrAdmin
@@ -17,7 +17,8 @@ class AlertViewSet(ReadOnlyModelViewSet):
         authentication.SessionAuthentication,
     ]
     permission_classes = [
-        IsOwnerOrAdmin
+        permissions.BasePermission,
+        permissions.IsAuthenticated
     ]
     serializer_class = ShowAlertsSerializer
     def get_queryset(self):

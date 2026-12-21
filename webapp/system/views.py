@@ -2,14 +2,14 @@
 # See the LICENSE file in the project root for the full license text.
 # Copyright (C) 2026 arvin, arvinrjb13@gmail.com
 
-from django.shortcuts import render
+from django.shortcuts import redirect, render
 from django.views import View
 from django.core.cache import cache
 from django.http import HttpResponseForbidden
 from django.contrib.auth.mixins import LoginRequiredMixin
 from rest_framework.viewsets import ModelViewSet
 from rest_framework.response import Response
-from rest_framework import authentication
+from rest_framework import authentication, permissions
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.filters import SearchFilter
 from django_filters.rest_framework import DjangoFilterBackend
@@ -30,6 +30,8 @@ class dashboard(
     View
 ):  
     def get(self, request):
+        if self.request.user.is_staff or self.request.user.is_superuser:
+            return redirect('/admin-dashboard')
         if self.request.user.has_perms(
             [
                 "system.view_server"
@@ -80,7 +82,8 @@ class AddServerViewSet(ModelViewSet):
         authentication.SessionAuthentication
     ]
     permission_classes = [
-        IsOwnerOrAdmin
+        permissions.IsAuthenticated,
+        permissions.BasePermission
     ]
     
     filter_backends = [

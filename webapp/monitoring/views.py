@@ -8,7 +8,7 @@ from django.shortcuts import get_object_or_404
 from django.core.cache import cache
 from django.db.models import Prefetch, Avg
 from django.db.models.expressions import RawSQL
-from rest_framework import authentication, status
+from rest_framework import authentication, status, permissions
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 from rest_framework.response import Response
@@ -40,7 +40,9 @@ class DashboardViewSet(ReadOnlyModelViewSet):
         authentication.SessionAuthentication,
     ]
     permission_classes = [
-        IsOwnerOrAdmin
+        permissions.IsAuthenticated,
+        permissions.BasePermission
+
     ]
 
     def list(self, request, *args, **kwargs):
@@ -171,7 +173,8 @@ class ServerChartAPIView(APIView):
         authentication.SessionAuthentication,
     ]
     permission_classes = [
-        IsOwnerOrAdmin,
+        permissions.IsAuthenticated,
+        permissions.BasePermission
     ]
     @extend_schema(
             summary="View Resource usage during the last 24 hours."

@@ -8,7 +8,7 @@ from rest_framework.views import APIView
 from rest_framework.viewsets import ReadOnlyModelViewSet
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
-from rest_framework import status, authentication
+from rest_framework import status, authentication, permissions
 from rest_framework.filters import SearchFilter, OrderingFilter
 from logs.serializers import ViewLogSerializer, LogBatchSerializer
 from logs.models import Logs
@@ -77,7 +77,8 @@ class LogsViewSet(ReadOnlyModelViewSet):
         authentication.SessionAuthentication,
     ]
     permission_classes = [
-        IsOwnerOrAdmin
+        permissions.IsAuthenticated,
+        permissions.BasePermission
     ]
     serializer_class = ViewLogSerializer
 
@@ -130,7 +131,7 @@ class LogsViewSet(ReadOnlyModelViewSet):
             serializer.data
         ).data
         cache.set(
-            data,
+            cache_key,
             serializer.data,
             timeout=60
         )
