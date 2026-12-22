@@ -106,13 +106,6 @@ body{
     margin-bottom:10px;
 }
 
-.helptext{
-    display:block;
-    margin-top:5px;
-    color:#6b7280;
-    font-size:12px;
-}
-
 ul.errorlist{
     list-style:none;
     margin-bottom:10px;

@@ -8,25 +8,25 @@
     <link rel="stylesheet" href="{% static 'css/servers.css' %}">
 </head>
 <body>
-    <div class="sidebar">
+    <aside class="sidebar">
         <div class="logo">Monitor API</div>
-        <div class="menu">
+        <nav class="menu">
             <a href="/">Home</a>
             <a href="/dashboard/">Dashboard</a>
             <a href="#" class="active">Servers</a>
-            <a href="/dashboard/#metricsPage" id="metricsMenuBtn">Metrics</a>
-            <a href="#">Settings</a>
+            <a href="/dashboard/#metricsPage">Metrics</a>
+            <a href="/dashboard/#settingsPage">Settings</a>
             <a href="/logout/">Logout</a>
-        </div>
-    </div>
+        </nav>
+    </aside>
 
-    <div class="main-content">
+    <main class="main-content">
         <div class="page-header">
             <div>
                 <h1>Servers</h1>
                 <p>Manage your monitored servers</p>
             </div>
-            <button id="addServerBtn">+ Add Server</button>
+            <button type="button" id="addServerBtn">+ Add Server</button>
         </div>
 
         <div class="server-list">
@@ -39,48 +39,49 @@
             <div id="serverContainer"></div>
         </div>
 
-        <div class="pagination-controls" style="display: flex; justify-content: center; align-items: center; gap: 16px; margin-top: 20px;" aria-label="Server list pagination">
-            <button type="button" id="prevPageBtn" class="edit-btn" style="padding: 8px 16px; cursor: pointer;" disabled>Previous</button>
-            <span id="pageStatus" style="color: #cbd5e1; font-weight: 500;">Page 1 of 1</span>
-            <button type="button" id="nextPageBtn" class="edit-btn" style="padding: 8px 16px; cursor: pointer;" disabled>Next</button>
+        <div class="pagination-controls" aria-label="Server list pagination">
+            <button type="button" id="prevPageBtn" class="edit-btn" disabled>Previous</button>
+            <span id="pageStatus">Page 1 of 1</span>
+            <button type="button" id="nextPageBtn" class="edit-btn" disabled>Next</button>
         </div>
-    </div>
+    </main>
 
-    <div id="serverModal" class="modal">
+    <div id="serverModal" class="modal" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="addServerTitle">
         <div class="modal-content">
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px;">
-                <h2>Add New Server</h2>
-                <button class="close-btn" onclick="document.getElementById('serverModal').style.display='none'">×</button>
+            <div class="modal-header">
+                <h2 id="addServerTitle">Add New Server</h2>
+                <button type="button" class="close-btn" data-close="serverModal" aria-label="Close">×</button>
             </div>
             <form id="serverForm">
-                <input type="text" id="hostname" placeholder="Hostname" required>
-                <input type="text" id="ipaddress" placeholder="IP Address" required>
-                <input type="text" id="os" placeholder="OS" required>
+                <input type="text" id="hostname" placeholder="Hostname" aria-label="Hostname" autocomplete="off" required>
+                <input type="text" id="ipaddress" placeholder="IP Address" aria-label="IP Address" autocomplete="off" required>
+                <input type="text" id="os" placeholder="OS" aria-label="OS" autocomplete="off" required>
                 <button type="submit">Add Server</button>
             </form>
         </div>
     </div>
 
-    <div id="logsModal" class="modal">
+    <div id="logsModal" class="modal" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="logsServerName">
         <div class="modal-content logs-modal">
             <div class="modal-header">
                 <h2 id="logsServerName">Recent Logs</h2>
-                <button class="close-btn" onclick="document.getElementById('logsModal').style.display='none'">×</button>
+                <button type="button" class="close-btn" data-close="logsModal" aria-label="Close">×</button>
             </div>
             <div id="logsContainer" class="logs-container"></div>
         </div>
     </div>
-    <div id="editServerModal" class="modal">
+
+    <div id="editServerModal" class="modal" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="editServerTitle">
         <div class="modal-content">
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px;">
-                <h2>Edit Server</h2>
-                <button class="close-btn" onclick="document.getElementById('editServerModal').style.display='none'">×</button>
+            <div class="modal-header">
+                <h2 id="editServerTitle">Edit Server</h2>
+                <button type="button" class="close-btn" data-close="editServerModal" aria-label="Close">×</button>
             </div>
             <form id="editServerForm">
                 <input type="hidden" id="editServerId">
-                <input type="text" id="editHostname" placeholder="Hostname" required>
-                <input type="text" id="editOs" placeholder="OS" required>
-                <select id="editStatus" style="background:#0b0f19; color:#fff; border:1px solid #1f2937; padding:14px; border-radius:12px; margin-bottom:16px;">
+                <input type="text" id="editHostname" placeholder="Hostname" aria-label="Hostname" autocomplete="off" required>
+                <input type="text" id="editOs" placeholder="OS" aria-label="OS" autocomplete="off" required>
+                <select id="editStatus" aria-label="Status">
                     <option value="online">Online</option>
                     <option value="offline">Offline</option>
                 </select>
@@ -88,6 +89,7 @@
             </form>
         </div>
     </div>
+
     <script src="{% static 'js/servers.js' %}"></script>
 </body>
 </html>

@@ -29,51 +29,52 @@
         {% endif %}
 
         <form method="post">
-
             {% csrf_token %}
 
             <div class="input-group">
-                <label>Email</label>
+                <label for="{{ form.email.id_for_label }}">Email</label>
                 {{ form.email }}
             </div>
 
             <div class="input-group">
-                <label>First Name</label>
+                <label for="{{ form.first_name.id_for_label }}">First Name</label>
                 {{ form.first_name }}
             </div>
 
             <div class="input-group">
-                <label>Last Name</label>
+                <label for="{{ form.last_name.id_for_label }}">Last Name</label>
                 {{ form.last_name }}
             </div>
 
             <div class="input-group">
-                <label>Phone number</label>
+                <label for="{{ form.phone_number.id_for_label }}">Phone number</label>
                 {{ form.phone_number }}
             </div>
 
             <div class="input-group">
-                <label>Telegram Id</label>
+                <label for="{{ form.telegram_id.id_for_label }}">Telegram Id</label>
                 {{ form.telegram_id }}
             </div>
 
             <div class="input-group">
-                <label>Password</label>
+                <label for="{{ form.password1.id_for_label }}">Password</label>
                 {{ form.password1 }}
             </div>
 
             <div class="input-group">
-                <label>Confirm Password</label>
+                <label for="{{ form.password2.id_for_label }}">Confirm Password</label>
                 {{ form.password2 }}
+            </div>
+
             {% if form.errors %}
                 <div class="message">
                     {{ form.errors }}
                 </div>
             {% endif %}
+
             <button type="submit" class="signup-btn">
                 Create Account
             </button>
-
         </form>
 
         <div class="bottom-text">

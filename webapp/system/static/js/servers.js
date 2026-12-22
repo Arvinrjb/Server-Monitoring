@@ -1,165 +1,215 @@
-const serverContainer = document.getElementById("serverContainer");
-const serverModal = document.getElementById("serverModal");
-const editServerModal = document.getElementById("editServerModal");
-const addServerBtn = document.getElementById("addServerBtn");
-const serverForm = document.getElementById("serverForm");
-const editServerForm = document.getElementById("editServerForm");
-const logsModal = document.getElementById("logsModal");
-const logsContainer = document.getElementById("logsContainer");
-const logsServerName = document.getElementById("logsServerName");
-const prevPageBtn = document.getElementById("prevPageBtn");
-const nextPageBtn = document.getElementById("nextPageBtn");
-const pageStatus = document.getElementById("pageStatus");
+const $ = id => document.getElementById(id);
+const serverContainer = $("serverContainer");
+const serverModal = $("serverModal");
+const editServerModal = $("editServerModal");
+const logsModal = $("logsModal");
+const logsContainer = $("logsContainer");
+const logsServerName = $("logsServerName");
+const prevPageBtn = $("prevPageBtn");
+const nextPageBtn = $("nextPageBtn");
+const pageStatus = $("pageStatus");
+const pageSize = 100;
 
 let currentPage = 1;
-const pageSize = 100;
 let totalPages = 1;
+let serversRequest = 0;
+let logsRequest = 0;
 
 function getCookie(name) {
-    let cookieValue = null;
-    if (document.cookie && document.cookie !== '') {
-        const cookies = document.cookie.split(';');
-        for (let cookie of cookies) {
-            cookie = cookie.trim();
-            if (cookie.startsWith(name + '=')) {
-                cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
-                break;
-            }
-        }
-    }
-    return cookieValue;
+    const cookie = document.cookie
+        .split(";")
+        .map(value => value.trim())
+        .find(value => value.startsWith(`${name}=`));
+    return cookie ? decodeURIComponent(cookie.slice(name.length + 1)) : null;
+}
+
+function el(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+}
+
+async function api(url, options = {}) {
+    const csrf = getCookie("csrftoken");
+    const headers = {
+        Accept: "application/json",
+        ...(options.body ? { "Content-Type": "application/json" } : {}),
+        ...(csrf ? { "X-CSRFToken": csrf } : {}),
+        ...options.headers
+    };
+    const response = await fetch(url, { credentials: "same-origin", ...options, headers });
+    const data = response.status === 204 ? null : await response.json().catch(() => null);
+    if (!response.ok) throw new Error(data?.detail || `Request failed (${response.status})`);
+    return data;
+}
+
+function createServerActions(server) {
+    const actions = el("div", "actions");
+    const editButton = el("button", "edit-btn", "Edit");
+    const logsButton = el("button", "view-btn", "Logs");
+    const deleteButton = el("button", "delete-btn", "Delete");
+    [editButton, logsButton, deleteButton].forEach(button => button.type = "button");
+    editButton.addEventListener("click", () => openEditModal(server));
+    logsButton.addEventListener("click", () => showLogs(server));
+    deleteButton.addEventListener("click", () => deleteServer(server.id));
+    actions.append(editButton, logsButton, deleteButton);
+    return actions;
+}
+
+function createServerRow(server) {
+    const status = server.status || "offline";
+    const row = el("div", "server-row");
+    row.append(
+        el("span", "server-hostname", server.hostname || "N/A"),
+        el("span", null, server.ipaddress || "N/A"),
+        el("span", status.toLowerCase(), status),
+        createServerActions(server)
+    );
+    return row;
 }
 
 async function loadServers(page = 1) {
+    const requestId = ++serversRequest;
     currentPage = page;
     try {
-        const response = await fetch(`/api/addserver/?page_size=${currentPage}&size=${pageSize}`, { credentials: "same-origin", headers: { Accept: "application/json" } });
-        if (!response.ok) throw new Error(`Request failed with status ${response.status}`);
-        const data = await response.json();
+        const query = new URLSearchParams({ page_size: page, size: pageSize });
+        const data = await api(`/api/addserver/?${query}`);
+        if (requestId !== serversRequest) return;
         const servers = data.results || data;
-        const totalCount = Number.isFinite(Number(data.count)) ? Number(data.count) : servers.length;
-        
-        totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
-        if (pageStatus) pageStatus.textContent = `Page ${currentPage} of ${totalPages}`;
-        if (prevPageBtn) prevPageBtn.disabled = currentPage <= 1;
-        if (nextPageBtn) nextPageBtn.disabled = currentPage >= totalPages;
+        totalPages = Math.max(1, Math.ceil((data.count ?? servers.length) / pageSize));
+        pageStatus.textContent = `Page ${currentPage} of ${totalPages}`;
+        prevPageBtn.disabled = currentPage <= 1;
+        nextPageBtn.disabled = currentPage >= totalPages;
 
-        serverContainer.innerHTML = "";
-        if (!servers || servers.length === 0) {
-            serverContainer.innerHTML = '<div style="padding: 20px; text-align: center; color: #64748b;">No servers found.</div>';
+        serverContainer.replaceChildren();
+        if (!servers.length && currentPage > 1) return loadServers(currentPage - 1);
+        if (!servers.length) {
+            serverContainer.append(el("p", "empty-state", "No servers found."));
             return;
         }
+        servers.forEach(server => serverContainer.append(createServerRow(server)));
+    } catch (error) {
+        if (requestId !== serversRequest) return;
+        serverContainer.replaceChildren(el("p", "error-state", "Error loading servers."));
+        console.error("Error loading servers:", error);
+    }
+}
 
-        servers.forEach(server => {
-            const statusClass = (server.status || "offline").toLowerCase();
-            serverContainer.innerHTML += `
-                <div class="server-row">
-                    <span style="font-weight: 600;">${server.hostname}</span>
-                    <span>${server.ipaddress}</span>
-                    <span class="${statusClass}">${server.status}</span>
-                    <div class="actions">
-                        <button class="edit-btn" onclick="openEditModal(${server.id}, '${server.hostname}', '${server.os}', '${server.status}')">Edit</button>
-                        <button class="view-btn" onclick="showLogs(${server.id}, '${server.hostname}')">Logs</button>
-                        <button class="delete-btn" onclick="deleteServer(${server.id})">Delete</button>
-                    </div>
-                </div>
-            `;
+function openModal(modal) {
+    if (!modal) return;
+    modal.style.display = "flex";
+    modal.setAttribute("aria-hidden", "false");
+}
+
+function closeModal(modal) {
+    if (!modal) return;
+    modal.style.display = "none";
+    modal.setAttribute("aria-hidden", "true");
+}
+
+function openEditModal(server) {
+    $("editServerId").value = server.id;
+    $("editHostname").value = server.hostname || "";
+    $("editOs").value = server.os || "";
+    $("editStatus").value = server.status || "offline";
+    openModal(editServerModal);
+}
+
+async function showLogs(server) {
+    const requestId = ++logsRequest;
+    logsServerName.textContent = `Recent Logs - ${server.hostname || "Server"}`;
+    openModal(logsModal);
+    logsContainer.replaceChildren(el("p", "loading-state", "Loading..."));
+    try {
+        const query = new URLSearchParams({ server: server.id, ordering: "-created_at" });
+        const data = await api(`/api/logs/?${query}`);
+        if (requestId !== logsRequest) return;
+        const logs = data.results || data;
+        logsContainer.replaceChildren();
+        if (!logs.length) {
+            logsContainer.append(el("p", "empty-state", "No logs found for this server."));
+            return;
+        }
+        logs.forEach(log => {
+            const item = el("div", `log-item ${(log.level || "info").toLowerCase()}`);
+            if (log.created_at) item.append(el("div", "log-time", new Date(log.created_at).toLocaleString()));
+            item.append(el("div", "log-message", log.message || ""));
+            logsContainer.append(item);
         });
-    } catch (error) { console.error("Error loading servers:", error); }
-}
-
-if (prevPageBtn) {
-    prevPageBtn.addEventListener("click", () => {
-        if (currentPage > 1) loadServers(currentPage - 1);
-    });
-}
-
-if (nextPageBtn) {
-    nextPageBtn.addEventListener("click", () => {
-        if (currentPage < totalPages) loadServers(currentPage + 1);
-    });
-}
-
-serverForm.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const csrftoken = getCookie('csrftoken');
-    const payload = {
-        hostname: document.getElementById("hostname").value,
-        ipaddress: document.getElementById("ipaddress").value,
-        os: document.getElementById("os").value
-    };
-
-    const response = await fetch("/api/addserver/", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "X-CSRFToken": csrftoken },
-        body: JSON.stringify(payload)
-    });
-
-    if (response.ok) {
-        serverModal.style.display = "none";
-        serverForm.reset();
-        loadServers(1);
+    } catch (error) {
+        if (requestId !== logsRequest) return;
+        logsContainer.replaceChildren(el("p", "error-state", "Error loading logs."));
+        console.error("Error loading logs:", error);
     }
-});
-
-function openEditModal(id, hostname, os, status) {
-    document.getElementById('editServerId').value = id;
-    document.getElementById('editHostname').value = hostname;
-    document.getElementById('editOs').value = os;
-    document.getElementById('editStatus').value = status;
-    editServerModal.style.display = 'flex';
 }
-
-editServerForm.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const id = document.getElementById('editServerId').value;
-    const csrftoken = getCookie('csrftoken');
-    const payload = {
-        hostname: document.getElementById("editHostname").value,
-        os: document.getElementById("editOs").value,
-        status: document.getElementById("editStatus").value
-    };
-
-    const response = await fetch(`/api/addserver/${id}/`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json", "X-CSRFToken": csrftoken },
-        body: JSON.stringify(payload)
-    });
-
-    if (response.ok) {
-        editServerModal.style.display = 'none';
-        loadServers(currentPage);
-    }
-});
 
 async function deleteServer(id) {
-    if (!confirm("Are you sure?")) return;
-    await fetch(`/api/addserver/${id}/`, { method: "DELETE", headers: { "X-CSRFToken": getCookie('csrftoken') } });
-    loadServers(currentPage);
+    if (!confirm("Are you sure you want to delete this server?")) return;
+    const targetPage = serverContainer.querySelectorAll(".server-row").length <= 1 && currentPage > 1
+        ? currentPage - 1
+        : currentPage;
+    try {
+        await api(`/api/addserver/${encodeURIComponent(id)}/`, { method: "DELETE" });
+        await loadServers(targetPage);
+    } catch (error) {
+        alert(error.message || "Failed to delete server.");
+    }
 }
 
-function showLogs(serverId, hostname) {
-    logsServerName.textContent = `Recent Logs - ${hostname}`;
-    logsModal.style.display = 'flex';
-    logsContainer.innerHTML = '<p style="padding:20px;">Loading...</p>';
-
-    fetch(`http://127.0.0.1:8000/api/logs/?server=${serverId}`)
-        .then(res => res.json())
-        .then(data => {
-            logsContainer.innerHTML = '';
-            (data.results || data).forEach(log => {
-                logsContainer.innerHTML += `<div class="log-item ${(log.level || 'info').toLowerCase()}">
-                    <div class="log-message">${log.message}</div></div>`;
-            });
+$("serverForm").addEventListener("submit", async event => {
+    event.preventDefault();
+    try {
+        await api("/api/addserver/", {
+            method: "POST",
+            body: JSON.stringify({
+                hostname: $("hostname").value.trim(),
+                ipaddress: $("ipaddress").value.trim(),
+                os: $("os").value.trim()
+            })
         });
-}
-
-addServerBtn.addEventListener("click", () => serverModal.style.display = "flex");
-
-window.addEventListener("click", (e) => {
-    if (e.target === serverModal) serverModal.style.display = "none";
-    if (e.target === editServerModal) serverModal.style.display = "none";
-    if (e.target === logsModal) logsModal.style.display = "none";
+        closeModal(serverModal);
+        event.target.reset();
+        await loadServers(1);
+    } catch (error) {
+        alert(error.message || "Failed to add server.");
+    }
 });
 
-document.addEventListener("DOMContentLoaded", () => loadServers(1));
+$("editServerForm").addEventListener("submit", async event => {
+    event.preventDefault();
+    try {
+        await api(`/api/addserver/${encodeURIComponent($("editServerId").value)}/`, {
+            method: "PATCH",
+            body: JSON.stringify({
+                hostname: $("editHostname").value.trim(),
+                os: $("editOs").value.trim(),
+                status: $("editStatus").value
+            })
+        });
+        closeModal(editServerModal);
+        await loadServers(currentPage);
+    } catch (error) {
+        alert(error.message || "Failed to update server.");
+    }
+});
+
+$("addServerBtn").addEventListener("click", () => openModal(serverModal));
+prevPageBtn.addEventListener("click", () => currentPage > 1 && loadServers(currentPage - 1));
+nextPageBtn.addEventListener("click", () => currentPage < totalPages && loadServers(currentPage + 1));
+
+document.querySelectorAll("[data-close]").forEach(button => {
+    button.addEventListener("click", () => closeModal($(button.dataset.close)));
+});
+
+window.addEventListener("click", event => {
+    [serverModal, editServerModal, logsModal].forEach(modal => {
+        if (event.target === modal) closeModal(modal);
+    });
+});
+
+document.addEventListener("keydown", event => {
+    if (event.key === "Escape") [serverModal, editServerModal, logsModal].forEach(closeModal);
+});
+
+document.addEventListener("DOMContentLoaded", () => loadServers());

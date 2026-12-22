@@ -216,6 +216,12 @@ body {
     flex: 1;
 }
 
+.alert-item .alert-icon {
+    font-size: 18px;
+    line-height: 1;
+    flex-shrink: 0;
+}
+
 .alert-item .alert-title {
     font-weight: 700;
     font-size: 14px;
@@ -308,32 +314,24 @@ body {
 }
 
 .server-selector {
+    margin-bottom: 20px;
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 12px;
+    gap: 10px;
 }
 
-.server-selector label {
-    font-size: 14px;
-    font-weight: 500;
+.empty-state,
+.loading-state {
+    padding: 20px;
+    text-align: center;
     color: #94a3b8;
 }
 
-.server-selector select {
-    padding: 10px 16px;
-    border-radius: 10px;
-    border: 1px solid #1f2937;
-    background: #111827;
-    color: #f3f4f6;
-    outline: none;
-    font-size: 14px;
-    cursor: pointer;
-    min-width: 220px;
-}
-
-.server-selector select:focus {
-    border-color: #0ea5e9;
-    box-shadow: 0 0 0 2px rgba(14, 165, 233, 0.2);
+.error-state {
+    padding: 20px;
+    text-align: center;
+    color: #ef4444;
 }
 
 .cards {
@@ -422,8 +420,6 @@ body {
 .cpu-progress { background: #f59e0b; }
 .ram-progress { background: #10b981; }
 .disk-progress { background: #0ea5e9; }
-.download-progress { background: #6366f1; }
-.upload-progress { background: #22c55e; }
 
 .server-card {
     background: #111827;
@@ -454,6 +450,9 @@ body {
     align-items: center;
     gap: 6px;
 }
+
+.status.online { color: #22c55e; }
+.status.offline { color: #ef4444; }
 
 .server-info {
     display: grid;
@@ -535,13 +534,6 @@ body {
     background: #10b981;
 }
 
-.server-selector {
-    margin-bottom: 20px;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 10px;
-}
-
 .pagination-controls {
     display: flex;
     align-items: center;
@@ -577,11 +569,7 @@ body {
 
 @media (max-width: 768px) {
     .cards, .server-info { grid-template-columns: 1fr; }
-    .topbar { flex-direction: column; align-items: flex-start; gap: 16px; }
-    .topbar > div:last-child { width: 100%; align-items: flex-start; }
-    .topbar .server-selector { justify-content: flex-start; }
     .server-selector { width: 100%; }
-    .server-selector select { width: 100%; }
 }
 
 @media (max-width: 600px) {

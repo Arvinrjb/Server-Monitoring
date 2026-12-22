@@ -9,7 +9,7 @@ const API = {
 };
 
 let selectedProfile = null;
-const serversCursors = { next: null, prev: null, stack: [] };
+const serversCursors = { next: null, prev: null, current: null, stack: [] };
 const metricsCursors = { next: null, prev: null, stack: [] };
 let currentServersPage = 1;
 let currentMetricsServersPage = 1;
@@ -20,6 +20,13 @@ let totalManagedServersPages = 1;
 let detailRefreshRequest = 0;
 let performanceChart = null;
 let selectedServerForEdit = null;
+let currentServerId = null;
+let alertsRequest = 0;
+let serversRequest = 0;
+let managedServersRequest = 0;
+let profilesRequest = 0;
+let logsRequest = 0;
+let chartRequest = 0;
 const SPEED_UNIT_STORAGE_KEY = "networkSpeedUnit";
 let speedUnit = localStorage.getItem(SPEED_UNIT_STORAGE_KEY) || "MB";
 
@@ -44,16 +51,20 @@ async function fetchJSON(url, options = {}) {
         }
     };
     const res = await fetch(url, config);
-    const ct = res.headers.get("content-type") || "";
     let data = null;
-    if (ct.includes("application/json")) data = await res.json();
-    else if (res.status !== 204) data = await res.text();
+    if (res.status !== 204) {
+        const ct = res.headers.get("content-type") || "";
+        if (ct.includes("application/json")) data = await res.json();
+        else data = await res.text();
+    }
     if (!res.ok) {
-        throw new Error(
+        const error = new Error(
             (data && typeof data === "object"
                 ? data.detail || data.message || JSON.stringify(data)
                 : data) || `Request failed with status ${res.status}`
         );
+        error.status = res.status;
+        throw error;
     }
     return data;
 }
@@ -63,21 +74,13 @@ const clamp = v => Math.min(100, Math.max(0, Number(v) || 0));
 const list = d => (Array.isArray(d) ? d : Array.isArray(d?.results) ? d.results : []);
 const profileList = d => (Array.isArray(d) ? d : Array.isArray(d?.results) ? d.results : d?.id ? [d] : []);
 
-async function fetchAllAlerts() {
-    const alerts = [];
-    const seenCursors = new Set();
-    let cursor = null;
-    while (true) {
-        const url = new URL(API.alerts, window.location.origin);
-        if (cursor) url.searchParams.set("cursor", cursor);
-        const data = await fetchJSON(url);
-        alerts.push(...list(data));
-        const nextCursor = cursorFrom(data?.next);
-        if (!nextCursor || seenCursors.has(nextCursor)) break;
-        seenCursors.add(nextCursor);
-        cursor = nextCursor;
+async function fetchAlertsPreview() {
+    try {
+        return list(await fetchJSON(API.alerts));
+    } catch (error) {
+        console.error("Error loading alerts:", error);
+        return [];
     }
-    return alerts;
 }
 
 function el(tag, cls, txt) {
@@ -88,39 +91,29 @@ function el(tag, cls, txt) {
 }
 
 const $ = id => document.getElementById(id);
-const clear = e => { if (e) while (e.firstChild) e.removeChild(e.firstChild); };
+const clear = element => element?.replaceChildren();
 
-function setTableMsg(msg, cls = "empty-state") {
-    const tb = $("tableBody");
-    if (!tb) return;
-    clear(tb);
-    const td = el("td", cls, msg);
-    td.colSpan = 11;
-    const tr = document.createElement("tr");
-    tr.appendChild(td);
-    tb.appendChild(tr);
+function setTableMessage(tbodyId, message, colspan, cls = "empty-state") {
+    const tbody = $(tbodyId);
+    if (!tbody) return;
+    clear(tbody);
+    const cell = el("td", cls, message);
+    cell.colSpan = colspan;
+    const row = document.createElement("tr");
+    row.appendChild(cell);
+    tbody.appendChild(row);
 }
 
-function setProfilesMsg(msg, cls = "empty-state") {
-    const tb = $("profilesTableBody");
-    if (!tb) return;
-    clear(tb);
-    const td = el("td", cls, msg);
-    td.colSpan = 5;
-    const tr = document.createElement("tr");
-    tr.appendChild(td);
-    tb.appendChild(tr);
+function setTableMsg(message, cls) {
+    setTableMessage("tableBody", message, 11, cls);
 }
 
-function setManagedServersMsg(msg, cls = "empty-state") {
-    const tb = $("managedServersTableBody");
-    if (!tb) return;
-    clear(tb);
-    const td = el("td", cls, msg);
-    td.colSpan = 7;
-    const tr = document.createElement("tr");
-    tr.appendChild(td);
-    tb.appendChild(tr);
+function setProfilesMsg(message, cls) {
+    setTableMessage("profilesTableBody", message, 5, cls);
+}
+
+function setManagedServersMsg(message, cls) {
+    setTableMessage("managedServersTableBody", message, 7, cls);
 }
 
 function setStatus(id, msg, type) {
@@ -129,6 +122,14 @@ function setStatus(id, msg, type) {
     s.textContent = msg || "";
     s.classList.remove("success", "error");
     if (type) s.classList.add(type);
+}
+
+function syncBodyScroll() {
+    const anyOpen = ["detailModal", "profileModal", "serverEditModal"].some(id => {
+        const modal = $(id);
+        return modal && !modal.hidden;
+    });
+    document.body.style.overflow = anyOpen ? "hidden" : "";
 }
 
 function toggleModal(id, open) {
@@ -143,6 +144,7 @@ function toggleModal(id, open) {
         m.hidden = true;
         m.setAttribute("aria-hidden", "true");
     }
+    syncBodyScroll();
 }
 
 function getOwnerName(server) {
@@ -212,14 +214,6 @@ const cleanupTasks = {
 
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 
-function setCleanupStatus(id, message, type) {
-    const status = $(id);
-    if (!status) return;
-    status.textContent = message || "";
-    status.classList.remove("success", "error");
-    if (type) status.classList.add(type);
-}
-
 async function findCreatedTask(name) {
     for (let attempt = 0; attempt < 10; attempt += 1) {
         const tasks = list(await fetchJSON(API.viewTask));
@@ -247,7 +241,7 @@ async function queueCleanupTask(taskType, button) {
     const originalText = button.textContent;
     button.disabled = true;
     button.textContent = "Queuing...";
-    setCleanupStatus(task.statusId, "Creating cleanup task...");
+    setStatus(task.statusId, "Creating cleanup task...");
 
     const name = `admin_cleanup_${taskType}_${Date.now()}`;
     try {
@@ -261,11 +255,11 @@ async function queueCleanupTask(taskType, button) {
             })
         });
         const queuedTask = created?.id ? created : await findCreatedTask(name);
-        setCleanupStatus(task.statusId, "Task queued. Waiting for result...");
+        setStatus(task.statusId, "Task queued. Waiting for result...");
         const completedTask = await waitForTask(queuedTask.id);
-        setCleanupStatus(task.statusId, completedTask.result || "Cleanup completed.", "success");
+        setStatus(task.statusId, completedTask.result || "Cleanup completed.", "success");
     } catch (err) {
-        setCleanupStatus(task.statusId, err.message || "Failed to run cleanup.", "error");
+        setStatus(task.statusId, err.message || "Failed to run cleanup.", "error");
     } finally {
         button.disabled = false;
         button.textContent = originalText;
@@ -325,7 +319,12 @@ function updateCursorPagination(state, data, prefix, page) {
 }
 
 function cursorFrom(url) {
-    return url ? new URL(url, window.location.origin).searchParams.get("cursor") : null;
+    if (!url) return null;
+    try {
+        return new URL(url, window.location.origin).searchParams.get("cursor");
+    } catch {
+        return null;
+    }
 }
 
 function stepPage(state, direction, page) {
@@ -350,15 +349,22 @@ function goToMetricsServersPage(direction) {
 }
 
 async function loadServers(cursor = null, page = 1) {
+    const requestId = ++serversRequest;
     currentServersPage = page;
+    serversCursors.current = cursor;
     if (!cursor) serversCursors.stack.length = 0;
     setTableMsg("Loading servers...");
     try {
         const serversUrl = new URL(API.servers, window.location.origin);
         if (cursor) serversUrl.searchParams.set("cursor", cursor);
-        const [sd, alerts] = await Promise.all([fetchJSON(serversUrl), fetchAllAlerts()]);
+        const [sd, alerts] = await Promise.all([fetchJSON(serversUrl), fetchAlertsPreview()]);
+        if (requestId !== serversRequest) return;
         const servers = list(sd);
         updateCursorPagination(serversCursors, sd, "servers", page);
+        if (!servers.length && page > 1) {
+            serversCursors.stack.pop();
+            return loadServers();
+        }
         const tb = $("tableBody");
         if (!tb) return;
         clear(tb);
@@ -397,15 +403,19 @@ async function loadServers(cursor = null, page = 1) {
             row.addEventListener("click", () => showServerDetails(server.id, server));
             tb.appendChild(row);
         });
-    } catch {
+    } catch (err) {
+        if (requestId !== serversRequest) return;
+        console.error("Error loading servers:", err);
         setTableMsg("Error loading servers.", "error-state");
     }
 }
 
 async function loadProfiles() {
+    const requestId = ++profilesRequest;
     setProfilesMsg("Loading profiles...");
     try {
         const profiles = profileList(await fetchJSON(API.profiles));
+        if (requestId !== profilesRequest) return;
         const tb = $("profilesTableBody");
         if (!tb) return;
         clear(tb);
@@ -421,6 +431,7 @@ async function loadProfiles() {
             tb.appendChild(row);
         });
     } catch {
+        if (requestId !== profilesRequest) return;
         setProfilesMsg("Error loading profiles.", "error-state");
     }
 }
@@ -437,6 +448,7 @@ function updateManagedServersPagination(count) {
 }
 
 async function loadManagedServers(page = currentManagedServersPage) {
+    const requestId = ++managedServersRequest;
     currentManagedServersPage = page;
     const status = $("managedServersStatus");
     if (status) {
@@ -446,13 +458,14 @@ async function loadManagedServers(page = currentManagedServersPage) {
     setManagedServersMsg("Loading servers...");
     try {
         const serversUrl = new URL(API.add, window.location.origin);
-        serversUrl.searchParams.set("page_size", String(currentManagedServersPage));
+        serversUrl.searchParams.set("page_size", String(page));
         serversUrl.searchParams.set("size", "10");
         const response = await fetchJSON(serversUrl);
+        if (requestId !== managedServersRequest) return;
         const servers = list(response);
         updateManagedServersPagination(Number.isFinite(Number(response?.count)) ? Number(response.count) : servers.length);
-        if (!servers.length && currentManagedServersPage > 1) {
-            return loadManagedServers(currentManagedServersPage - 1);
+        if (!servers.length && page > 1) {
+            return loadManagedServers(page - 1);
         }
         const tb = $("managedServersTableBody");
         if (!tb) return;
@@ -483,6 +496,10 @@ async function loadManagedServers(page = currentManagedServersPage) {
             tb.appendChild(row);
         });
     } catch (err) {
+        if (requestId !== managedServersRequest) return;
+        if (err.status === 404 && page > 1) {
+            return loadManagedServers(page - 1);
+        }
         setManagedServersMsg("Error loading servers.", "error-state");
         if (status) {
             status.textContent = err.message || "Error loading servers.";
@@ -492,6 +509,7 @@ async function loadManagedServers(page = currentManagedServersPage) {
 }
 
 async function goToManagedServersPage(page) {
+    if (page < 1 || page > totalManagedServersPages) return;
     const scrollTop = window.scrollY;
     const scrollLeft = window.scrollX;
     await loadManagedServers(page);
@@ -508,14 +526,23 @@ async function deleteManagedServer(server, button) {
         status.textContent = "Deleting server...";
         status.classList.remove("success", "error");
     }
+    const tbody = $("managedServersTableBody");
+    const isLastRowOnPage = tbody ? tbody.querySelectorAll("tr").length <= 1 : false;
+    const targetPage = isLastRowOnPage && currentManagedServersPage > 1
+        ? currentManagedServersPage - 1
+        : currentManagedServersPage;
     try {
         await fetchJSON(`${API.add}${encodeURIComponent(server.id)}/`, { method: "DELETE" });
+        await Promise.all([
+            loadManagedServers(targetPage),
+            loadServers(serversCursors.current, currentServersPage)
+        ]);
+        if ($("metricsPage") && !$("metricsPage").hidden) await generateServerSelector();
         if (status) {
             status.textContent = "Server deleted successfully.";
+            status.classList.remove("error");
             status.classList.add("success");
         }
-        await Promise.all([loadManagedServers(), loadServers()]);
-        if (!$('metricsPage').hidden) await generateServerSelector();
     } catch (err) {
         if (status) {
             status.textContent = err.message || "Failed to delete server.";
@@ -540,13 +567,12 @@ function showProfileDetails(profile) {
     tg.value = norm(profile.telegram_id, "");
     setStatus("profileSaveStatus", "");
     toggleModal("profileModal", true);
-    document.body.style.overflow = "hidden";
 }
 
 function closeProfileModal() {
     toggleModal("profileModal", false);
-    document.body.style.overflow = "";
     setStatus("profileSaveStatus", "");
+    selectedProfile = null;
 }
 
 async function updateSelectedProfile(event) {
@@ -574,86 +600,40 @@ async function updateSelectedProfile(event) {
 
 async function deleteSelectedProfile() {
     if (!selectedProfile?.id) {
-        setStatus(
-            "profileSaveStatus",
-            "No profile selected.",
-            "error"
-        );
+        setStatus("profileSaveStatus", "No profile selected.", "error");
         return;
     }
-
     const profileId = selectedProfile.id;
-    const profileName =
-        selectedProfile.email ||
+    const profileName = selectedProfile.email ||
         `${selectedProfile.first_name || ""} ${selectedProfile.last_name || ""}`.trim() ||
         `Profile #${profileId}`;
-
-    const confirmed = window.confirm(
-        `Are you sure you want to delete "${profileName}"?\n\n` +
-        "This action cannot be undone."
-    );
-
-    if (!confirmed) {
-        return;
-    }
+    if (!window.confirm(`Are you sure you want to delete "${profileName}"?\n\nThis action cannot be undone.`)) return;
 
     const deleteButton = $("deleteProfileBtn");
-    const saveButton = document.querySelector(
-        '#profileEditForm button[type="submit"]'
-    );
-
+    const saveButton = $("profileEditForm")?.querySelector('button[type="submit"]');
+    if (deleteButton) {
+        deleteButton.disabled = true;
+        deleteButton.textContent = "Deleting...";
+    }
+    if (saveButton) saveButton.disabled = true;
+    setStatus("profileSaveStatus", "Deleting profile...");
     try {
-        if (deleteButton) {
-            deleteButton.disabled = true;
-            deleteButton.textContent = "Deleting...";
-        }
-
-        if (saveButton) {
-            saveButton.disabled = true;
-        }
-
-        setStatus(
-            "profileSaveStatus",
-            "Deleting profile..."
-        );
-
-        await fetchJSON(
-            `${API.profiles}${encodeURIComponent(profileId)}/`,
-            {
-                method: "DELETE"
-            }
-        );
-
+        await fetchJSON(`${API.profiles}${encodeURIComponent(profileId)}/`, { method: "DELETE" });
         selectedProfile = null;
-
-        setStatus(
-            "profileSaveStatus",
-            "Profile deleted successfully.",
-            "success"
-        );
-
+        setStatus("profileSaveStatus", "Profile deleted successfully.", "success");
         await loadProfiles();
-
         setTimeout(() => {
-            closeProfileModal();
+            if (!selectedProfile && $("profileModal") && !$("profileModal").hidden) closeProfileModal();
         }, 500);
     } catch (err) {
         console.error("Failed to delete profile:", err);
-
-        setStatus(
-            "profileSaveStatus",
-            err.message || "Failed to delete profile.",
-            "error"
-        );
+        setStatus("profileSaveStatus", err.message || "Failed to delete profile.", "error");
     } finally {
         if (deleteButton) {
             deleteButton.disabled = false;
             deleteButton.textContent = "Delete Profile";
         }
-
-        if (saveButton) {
-            saveButton.disabled = false;
-        }
+        if (saveButton) saveButton.disabled = false;
     }
 }
 
@@ -696,10 +676,7 @@ function showServerDetails(id, server) {
     const name = $("modalServerName");
     if (!modal || !name) return;
     name.textContent = norm(server.hostname, "Server Details");
-    modal.hidden = false;
-    modal.classList.add("show");
-    modal.setAttribute("aria-hidden", "false");
-    document.body.style.overflow = "hidden";
+    toggleModal("detailModal", true);
     setStatus("detailRefreshStatus", "");
     const refreshButton = $("refreshDetailBtn");
     if (refreshButton) {
@@ -748,8 +725,10 @@ async function refreshServerDetails() {
 
 function closeDetailModal() {
     detailRefreshRequest += 1;
+    alertsRequest += 1;
+    logsRequest += 1;
+    currentServerId = null;
     toggleModal("detailModal", false);
-    if ($("profileModal")?.hidden !== false) document.body.style.overflow = "";
 }
 
 function openTab(idx) {
@@ -800,7 +779,9 @@ function renderLogsToolbar(serverId, limit) {
     });
     sel.addEventListener("change", () => loadServerLogs(serverId, Number(sel.value)));
     const controls = document.createElement("div");
-    controls.appendChild(el("label", null, "Show: "));
+    const label = el("label", null, "Show: ");
+    label.htmlFor = "logLimitSelect";
+    controls.appendChild(label);
     controls.appendChild(sel);
     wrap.appendChild(el("h3", null, "Server Logs"));
     wrap.appendChild(controls);
@@ -822,6 +803,7 @@ function getLevelColor(level) {
 async function loadServerLogs(serverId, limit = 20) {
     const lc = $("logsContent");
     if (!lc) return;
+    const requestId = ++logsRequest;
     clear(lc);
     lc.appendChild(renderLogsToolbar(serverId, limit));
     const container = document.createElement("div");
@@ -829,6 +811,7 @@ async function loadServerLogs(serverId, limit = 20) {
     lc.appendChild(container);
     try {
         const logs = list(await fetchJSON(`${API.logs}?server=${encodeURIComponent(serverId)}&limit=${encodeURIComponent(limit)}&ordering=-created_at`));
+        if (requestId !== logsRequest) return;
         clear(container);
         if (!logs.length) { container.appendChild(el("p", "empty-state", "No logs found for this server.")); return; }
         const table = el("table", "table-lite");
@@ -855,6 +838,7 @@ async function loadServerLogs(serverId, limit = 20) {
         table.appendChild(tbody);
         container.appendChild(table);
     } catch {
+        if (requestId !== logsRequest) return;
         clear(container);
         container.appendChild(el("p", "error-state", "Error loading logs."));
     }
@@ -863,18 +847,21 @@ async function loadServerLogs(serverId, limit = 20) {
 async function loadServerAlerts(serverName) {
     const ac = $("alertsContent");
     if (!ac) return;
+    const requestId = ++alertsRequest;
     clear(ac);
     ac.appendChild(el("p", null, "Loading alerts..."));
     try {
         const sn = norm(serverName, "").trim().toLowerCase();
-        const alerts = (await fetchAllAlerts())
+        const alerts = (await fetchAlertsPreview())
             .filter(a => norm(a.server_name, "").trim().toLowerCase() === sn && sn);
+        if (requestId !== alertsRequest) return;
         clear(ac);
         if (!alerts.length) { ac.appendChild(el("p", "empty-state", "No alerts recorded for this server.")); return; }
         const listEl = el("div", "alert-list");
         alerts.forEach(a => listEl.appendChild(createAlertCard(a)));
         ac.appendChild(listEl);
     } catch {
+        if (requestId !== alertsRequest) return;
         clear(ac);
         ac.appendChild(el("p", "error-state", "Error loading alert details."));
     }
@@ -898,6 +885,7 @@ function createAlertCard(alert) {
 
 async function generateServerSelector(cursor = null, page = 1) {
     const container = $("serverSelectorContainer");
+    if (!container) return;
     currentMetricsServersPage = page;
     if (!cursor) metricsCursors.stack.length = 0;
     const requestId = ++metricsServersRequest;
@@ -916,7 +904,8 @@ async function generateServerSelector(cursor = null, page = 1) {
             const btn = el("button", "selector-btn", norm(server.hostname, `Server ${i + 1}`));
             btn.type = "button";
             btn.addEventListener("click", () => {
-                document.querySelectorAll("#serverSelectorContainer .selector-btn").forEach(b => b.classList.remove("active"));
+                container.querySelectorAll(".selector-btn").forEach(b => b.classList.remove("active"));
+                btn.classList.add("active");
                 selectedMetricsServerId = server.id;
                 loadChartData(server.id);
             });
@@ -939,8 +928,10 @@ async function generateServerSelector(cursor = null, page = 1) {
 async function loadChartData(serverId) {
     const canvas = $("metricsChart");
     if (!canvas || typeof Chart === "undefined") return;
+    const requestId = ++chartRequest;
     try {
         const data = await fetchJSON(`${API.servers}${encodeURIComponent(serverId)}/chart/`);
+        if (requestId !== chartRequest) return;
         const items = Array.isArray(data) ? data : list(data);
         if (performanceChart) performanceChart.destroy();
         performanceChart = new Chart(canvas.getContext("2d"), {
@@ -963,11 +954,9 @@ async function loadChartData(serverId) {
                 }
             }
         });
-    } catch {}
-}
-
-function openServerEditModal() {
-    toggleModal("serverEditModal", true);
+    } catch (error) {
+        if (requestId === chartRequest) console.error("Error loading chart data:", error);
+    }
 }
 
 function closeServerEditModal() {
@@ -977,49 +966,53 @@ function closeServerEditModal() {
 }
 
 function showServerEditModal(server) {
-    if (!server?.id) return;
-    const modal = $("serverEditModal");
-    if (!modal) return;
+    if (!server?.id || !$("serverEditModal")) return;
     selectedServerForEdit = server;
-    const q = s => modal.querySelector(s);
-    const title = q("#serverEditTitle");
-    const idEl = q("#serverEditId");
-    const hn = q("#serverHostnameInput");
-    const ip = q("#serverIpInput");
-    const os = q("#serverOsInput");
-    const st = q("#serverStatusInput");
-    if (title) title.textContent = server.hostname || "Edit Server";
-    if (idEl) idEl.textContent = `Server ID: ${server.id}`;
-    if (hn) hn.value = norm(server.hostname);
-    if (ip) ip.value = norm(server.ipaddress);
-    if (os) os.value = norm(server.os);
-    if (st) st.value = norm(server.status).toLowerCase() === "online" ? "online" : "offline";
+    $("serverEditTitle").textContent = server.hostname || "Edit Server";
+    $("serverEditId").textContent = `Server ID: ${server.id}`;
+    $("serverHostnameInput").value = norm(server.hostname);
+    $("serverIpInput").value = norm(server.ipaddress);
+    $("serverOsInput").value = norm(server.os);
+    $("serverStatusInput").value = norm(server.status).toLowerCase() === "online" ? "online" : "offline";
     setStatus("serverEditSaveStatus", "");
-    openServerEditModal();
+    toggleModal("serverEditModal", true);
 }
 
 async function updateSelectedServer(event) {
     event.preventDefault();
-    if (!selectedServerForEdit?.id) { setStatus("serverEditSaveStatus", "No server selected.", "error"); return; }
-    const modal = $("serverEditModal");
-    if (!modal) { setStatus("serverEditSaveStatus", "Edit modal not found.", "error"); return; }
-    const q = s => modal.querySelector(s);
-    const hostname = q("#serverHostnameInput")?.value.trim() || "";
-    const ipaddress = q("#serverIpInput")?.value.trim() || "";
-    const os = q("#serverOsInput")?.value.trim() || "";
-    const status = q("#serverStatusInput")?.value || "offline";
-    if (!hostname || !ipaddress || !os) { setStatus("serverEditSaveStatus", "Hostname, IP address and OS are required.", "error"); return; }
-    if (!["online", "offline"].includes(status)) { setStatus("serverEditSaveStatus", "Invalid status value.", "error"); return; }
+    if (!selectedServerForEdit?.id) {
+        setStatus("serverEditSaveStatus", "No server selected.", "error");
+        return;
+    }
+    const hostname = $("serverHostnameInput").value.trim();
+    const ipaddress = $("serverIpInput").value.trim();
+    const os = $("serverOsInput").value.trim();
+    const status = $("serverStatusInput").value || "offline";
+    if (!hostname || !ipaddress || !os) {
+        setStatus("serverEditSaveStatus", "Hostname, IP address and OS are required.", "error");
+        return;
+    }
+    if (!["online", "offline"].includes(status)) {
+        setStatus("serverEditSaveStatus", "Invalid status value.", "error");
+        return;
+    }
     setStatus("serverEditSaveStatus", "Saving...");
     try {
         const updated = await fetchJSON(`${API.add}${selectedServerForEdit.id}/`, {
-            method: "PATCH", body: JSON.stringify({ hostname, ipaddress, os, status })
+            method: "PATCH",
+            body: JSON.stringify({ hostname, ipaddress, os, status })
         });
         selectedServerForEdit = updated || { ...selectedServerForEdit, hostname, ipaddress, os, status };
+        const editedServer = selectedServerForEdit;
         setStatus("serverEditSaveStatus", "Saved successfully.", "success");
-        await Promise.all([loadServers(), loadManagedServers()]);
-        if (!$('metricsPage').hidden) await generateServerSelector();
-        setTimeout(closeServerEditModal, 500);
+        await Promise.all([
+            loadServers(serversCursors.current, currentServersPage),
+            loadManagedServers()
+        ]);
+        if ($("metricsPage") && !$("metricsPage").hidden) await generateServerSelector();
+        setTimeout(() => {
+            if (selectedServerForEdit === editedServer) closeServerEditModal();
+        }, 500);
     } catch (err) {
         setStatus("serverEditSaveStatus", err.message || "Failed to save server.", "error");
     }
@@ -1033,7 +1026,8 @@ function bindEvents() {
     on("dashboardMenuBtn", "click", e => { e.preventDefault(); showDashboardPage(); });
     on("previousServersPageBtn", "click", () => goToServersPage(-1));
     on("nextServersPageBtn", "click", () => goToServersPage(1));
-    on("refreshProfilesBtn", "click", loadProfiles);
+    on("refreshServersBtn", "click", () => loadServers(serversCursors.current, currentServersPage));
+    on("refreshProfilesBtn", "click", () => Promise.all([loadProfiles(), loadManagedServers()]));
     on("previousManagedServersPageBtn", "click", () => goToManagedServersPage(currentManagedServersPage - 1));
     on("nextManagedServersPageBtn", "click", () => goToManagedServersPage(currentManagedServersPage + 1));
     on("previousMetricsServersPageBtn", "click", () => goToMetricsServersPage(-1));

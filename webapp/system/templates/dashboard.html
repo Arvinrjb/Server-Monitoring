@@ -9,23 +9,22 @@
     <link rel="stylesheet" href="{% static 'css/dashboard.css' %}">
 </head>
 <body>
-
-    <div class="sidebar">
+    <aside class="sidebar">
         <div class="logo">Monitor API</div>
-        <div class="menu">
+        <nav class="menu">
             <a href="/">Home</a>
-            <a href="#" class="active" id="dashboardMenuBtn" onclick="showDashboardPage()">Dashboard</a>
+            <a href="#" class="active" id="dashboardMenuBtn">Dashboard</a>
             <a href="/dashboard/servers">Servers</a>
-            <a href="#" id="metricsMenuBtn" onclick="showMetricsPage()">Metrics</a>
-            <a href="#" id="settingsMenuBtn" onclick="showSettingsPage()">Settings</a>
+            <a href="#" id="metricsMenuBtn">Metrics</a>
+            <a href="#" id="settingsMenuBtn">Settings</a>
             <a href="/logout/">Logout</a>
-        </div>
-    </div>
+        </nav>
+    </aside>
 
     <div id="alertsContainer" class="alerts-container"></div>
 
-    <div class="main-content">
-        <div id="dashboardView">
+    <main class="main-content">
+        <section id="dashboardView">
             <div class="topbar">
                 <div>
                     <h1>Dashboard</h1>
@@ -81,7 +80,6 @@
                     </div>
                     <div class="server-header">
                         <h3>Agent Token</h3>
-                        <span class="status"></span>
                     </div>
                     <div class="server-info">
                         <div class="info-box">
@@ -103,9 +101,9 @@
                     </div>
                 </div>
             </div>
-        </div>
+        </section>
 
-        <div id="metricsPage" style="display: none;">
+        <section id="metricsPage" hidden>
             <div class="page-header">
                 <div>
                     <h1>Server Metrics</h1>
@@ -121,9 +119,9 @@
             <div class="chart-container-box">
                 <canvas id="metricsChart"></canvas>
             </div>
-        </div>
+        </section>
 
-        <div id="settingsPage" style="display: none;">
+        <section id="settingsPage" hidden>
             <div class="page-header">
                 <h1>Settings</h1>
                 <p>Choose how network speeds are displayed.</p>
@@ -136,8 +134,8 @@
                 </select>
                 <p class="settings-help">The agent reports bytes per second. This setting only changes dashboard display.</p>
             </div>
-        </div>
-    </div>
+        </section>
+    </main>
 
     <script src="{% static 'js/dashboard.js' %}"></script>
 </body>

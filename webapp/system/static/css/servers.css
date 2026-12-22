@@ -152,6 +152,41 @@ body {
     letter-spacing: 0.5px;
 }
 
+.server-hostname {
+    font-weight: 600;
+}
+
+.empty-state,
+.loading-state {
+    padding: 20px;
+    text-align: center;
+    color: #94a3b8;
+}
+
+.error-state {
+    padding: 20px;
+    text-align: center;
+    color: #ef4444;
+}
+
+.pagination-controls {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 16px;
+    margin-top: 20px;
+}
+
+.pagination-controls span {
+    color: #cbd5e1;
+    font-weight: 500;
+}
+
+.pagination-controls button:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+}
+
 .online {
     color: #10b981;
     font-weight: 600;
@@ -266,6 +301,10 @@ body {
     border-bottom: 1px solid #1f2937;
 }
 
+.modal-header h2 {
+    margin-bottom: 0;
+}
+
 .close-btn {
     background: #1f2937;
     border: none;
@@ -339,7 +378,8 @@ body {
     gap: 16px;
 }
 
-.modal-content input {
+.modal-content input,
+.modal-content select {
     background: #0b0f19;
     color: #fff;
     border: 1px solid #1f2937;
@@ -350,7 +390,8 @@ body {
     transition: border-color 0.2s ease;
 }
 
-.modal-content input:focus {
+.modal-content input:focus,
+.modal-content select:focus {
     border-color: #0ea5e9;
 }
 
@@ -383,7 +424,7 @@ body {
     font-size: 13px;
     transition: all 0.2s ease;
 }
-.edit-btn:hover {
+.edit-btn:hover:not(:disabled) {
     background: #fbbf24;
     color: #111827;
 }
