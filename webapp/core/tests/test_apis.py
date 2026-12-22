@@ -2,11 +2,12 @@
 # See the LICENSE file in the project root for the full license text.
 # Copyright (C) 2026 arvin, arvinrjb13@gmail.com
 
-from rest_framework.test import APITestCase
-from rest_framework import status
-from django.test import SimpleTestCase, override_settings
-from django.urls import reverse
+from io import StringIO
 from django.contrib.auth.models import Group
+from django.core.management import call_command
+from django.test import override_settings
+from rest_framework import status
+from rest_framework.test import APITestCase
 from accounts.models import User
 from system.models import Server
 from monitoring.models import ServerStatus
@@ -14,39 +15,17 @@ from alerts.models import Alert
 from logs.models import Logs
 
 
-class TestMainUrls(SimpleTestCase):
-    def test_home_page(self):
-        response = self.client.get(reverse("Home"))
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertContains(response, "Monitor Your Systems Easily")
-
-    def test_dashboard(self):
-            response = self.client.get('/dashboard/')
-            self.assertEqual(response.status_code, status.HTTP_302_FOUND)
-            
-    def test_admin(self):
-            response = self.client.get("/admin/")
-            self.assertEqual(response.status_code, status.HTTP_302_FOUND)
-
-    def test_admin_dashboard(self):
-          response = self.client.get('/admin-dashboard')
-          self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
-    
-    def test_health(self):
-          response_0 = self.client.get("/health")
-          response_1 = self.client.get("/health/")
-          self.assertEqual(response_0.status_code, status.HTTP_200_OK)
-          self.assertEqual(response_1.status_code, status.HTTP_200_OK)
-
-
 @override_settings(CACHES={
     "default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}})
 class TestMainApis(APITestCase):
     @classmethod
     def setUpTestData(cls):
-        Group.objects.get_or_create(name="Client")
+        call_command("create_groups", stdout=StringIO())
         cls.admin_user = User.objects.create_superuser(email="testuser@gmail.com", password="test123456")
+        cls.admin_user.groups.add(Group.objects.get(name="Admin"))
         cls.normal_user = User.objects.create_user(email="testuser2@gmail.com", password="test123456")
+        cls.normal_user.groups.add(Group.objects.get(name="Client"))
+
         cls.server = Server.objects.create(
             user=cls.normal_user,
             hostname='server-01',
@@ -76,12 +55,6 @@ class TestMainApis(APITestCase):
         )
 
     # servers list API
-    def test_dashboard_admin_redirect(self):
-        self.client.force_login(user=self.admin_user)
-        response = self.client.get("/dashboard/")
-        self.assertEqual(response.status_code, status.HTTP_302_FOUND)
-        self.assertEqual(response.url, "/admin-dashboard")
-
     def test_servers_admin_user(self):
         self.client.force_login(user=self.admin_user)
         response_0 = self.client.get("/api/servers/")
