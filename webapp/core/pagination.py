@@ -23,3 +23,9 @@ class ServersCursorPagination(CursorPagination):
     page_size = 10
     ordering = "-lastseen"
     cursor_query_param = 'cursor'
+
+
+class AlertsCursorPagination(CursorPagination):
+    page_size = 10
+    ordering = "-created_at"
+    cursor_query_param = 'cursor'

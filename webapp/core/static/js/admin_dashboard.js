@@ -63,6 +63,23 @@ const clamp = v => Math.min(100, Math.max(0, Number(v) || 0));
 const list = d => (Array.isArray(d) ? d : Array.isArray(d?.results) ? d.results : []);
 const profileList = d => (Array.isArray(d) ? d : Array.isArray(d?.results) ? d.results : d?.id ? [d] : []);
 
+async function fetchAllAlerts() {
+    const alerts = [];
+    const seenCursors = new Set();
+    let cursor = null;
+    while (true) {
+        const url = new URL(API.alerts, window.location.origin);
+        if (cursor) url.searchParams.set("cursor", cursor);
+        const data = await fetchJSON(url);
+        alerts.push(...list(data));
+        const nextCursor = cursorFrom(data?.next);
+        if (!nextCursor || seenCursors.has(nextCursor)) break;
+        seenCursors.add(nextCursor);
+        cursor = nextCursor;
+    }
+    return alerts;
+}
+
 function el(tag, cls, txt) {
     const e = document.createElement(tag);
     if (cls) e.className = cls;
@@ -339,8 +356,8 @@ async function loadServers(cursor = null, page = 1) {
     try {
         const serversUrl = new URL(API.servers, window.location.origin);
         if (cursor) serversUrl.searchParams.set("cursor", cursor);
-        const [sd, ad] = await Promise.all([fetchJSON(serversUrl), fetchJSON(API.alerts)]);
-        const servers = list(sd), alerts = list(ad);
+        const [sd, alerts] = await Promise.all([fetchJSON(serversUrl), fetchAllAlerts()]);
+        const servers = list(sd);
         updateCursorPagination(serversCursors, sd, "servers", page);
         const tb = $("tableBody");
         if (!tb) return;
@@ -850,7 +867,7 @@ async function loadServerAlerts(serverName) {
     ac.appendChild(el("p", null, "Loading alerts..."));
     try {
         const sn = norm(serverName, "").trim().toLowerCase();
-        const alerts = list(await fetchJSON(API.alerts))
+        const alerts = (await fetchAllAlerts())
             .filter(a => norm(a.server_name, "").trim().toLowerCase() === sn && sn);
         clear(ac);
         if (!alerts.length) { ac.appendChild(el("p", "empty-state", "No alerts recorded for this server.")); return; }

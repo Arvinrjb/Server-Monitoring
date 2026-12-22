@@ -8,6 +8,7 @@ from rest_framework import authentication, permissions
 from alerts.models import Alert
 from alerts.serializers import ShowAlertsSerializer
 from core.Permissions import IsOwnerOrAdmin
+from core.pagination import AlertsCursorPagination
 
 
 class AlertViewSet(ReadOnlyModelViewSet):
@@ -21,6 +22,8 @@ class AlertViewSet(ReadOnlyModelViewSet):
         permissions.IsAuthenticated
     ]
     serializer_class = ShowAlertsSerializer
+    pagination_class = AlertsCursorPagination
+
     def get_queryset(self):
         if self.request.user.has_perms(
             [

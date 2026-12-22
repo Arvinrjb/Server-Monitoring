@@ -22,6 +22,25 @@ function el(tag, cls, txt) {
 function clear(elem) { while (elem.firstChild) elem.removeChild(elem.firstChild); }
 function list(d) { return Array.isArray(d) ? d : Array.isArray(d?.results) ? d.results : []; }
 
+async function fetchAllAlerts() {
+    const alerts = [];
+    const seenCursors = new Set();
+    let cursor = null;
+    while (true) {
+        const url = new URL(API_ALERTS, window.location.origin);
+        if (cursor) url.searchParams.set("cursor", cursor);
+        const response = await fetch(url, { credentials: "same-origin", headers: { Accept: "application/json" } });
+        if (!response.ok) throw new Error(`Request failed with status ${response.status}`);
+        const data = await response.json();
+        alerts.push(...list(data));
+        const nextCursor = cursorFrom(data?.next);
+        if (!nextCursor || seenCursors.has(nextCursor)) break;
+        seenCursors.add(nextCursor);
+        cursor = nextCursor;
+    }
+    return alerts;
+}
+
 function formatSpeed(value) {
     if (value == null || value === "") return "N/A";
     const bytesPerSecond = Number(value);
@@ -39,10 +58,7 @@ function formatUptime(value) {
 
 async function loadAlerts() {
     try {
-        const response = await fetch(API_ALERTS, { credentials: "same-origin", headers: { Accept: "application/json" } });
-        if (!response.ok) throw new Error(`Request failed with status ${response.status}`);
-        const data = await response.json();
-        const alerts = data.results || data; 
+        const alerts = await fetchAllAlerts();
         if (alerts.length > 0) {
             showAlerts(alerts);
         }
