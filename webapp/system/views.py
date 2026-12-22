@@ -2,7 +2,7 @@
 # See the LICENSE file in the project root for the full license text.
 # Copyright (C) 2026 arvin, arvinrjb13@gmail.com
 
-from django.shortcuts import redirect, render
+from django.shortcuts import render
 from django.views import View
 from django.core.cache import cache
 from django.http import HttpResponseForbidden
@@ -30,8 +30,6 @@ class dashboard(
     View
 ):  
     def get(self, request):
-        if self.request.user.is_staff or self.request.user.is_superuser:
-            return redirect('/admin-dashboard')
         if self.request.user.has_perms(
             [
                 "system.view_server"
