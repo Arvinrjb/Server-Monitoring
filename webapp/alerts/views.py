@@ -7,8 +7,8 @@ from rest_framework.throttling import ScopedRateThrottle
 from rest_framework import authentication, permissions
 from alerts.models import Alert
 from alerts.serializers import ShowAlertsSerializer
-from core.Permissions import IsOwnerOrAdmin
 from core.pagination import AlertsCursorPagination
+from core.Permissions import AlertOwnerOrAdmin
 
 
 class AlertViewSet(ReadOnlyModelViewSet):
@@ -18,8 +18,7 @@ class AlertViewSet(ReadOnlyModelViewSet):
         authentication.SessionAuthentication,
     ]
     permission_classes = [
-        permissions.BasePermission,
-        permissions.IsAuthenticated
+        AlertOwnerOrAdmin
     ]
     serializer_class = ShowAlertsSerializer
     pagination_class = AlertsCursorPagination

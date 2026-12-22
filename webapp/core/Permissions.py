@@ -5,20 +5,76 @@
 from rest_framework.permissions import BasePermission
 
 
-class IsOwnerOrAdmin(BasePermission):
+class ServerOwnerOrAdmin(BasePermission):
     message = "You do not have permission to perform this action."
 
     def has_permission(self, request, view):
         if not request.user.is_authenticated:
             return False
+        return True
+
+    def has_object_permission(self, request, view, obj):
         if request.user.is_staff or request.user.is_superuser:
             return True
+        return obj.user.email == request.user.email
+
+
+class ProfileOwnerOrAdmin(BasePermission):
+    message = "You do not have permission to perform this action."
+
+    def has_permission(self, request, view):
+        if not request.user.is_authenticated:
+            return False
         return True
-    # def has_object_permission(self, request, view, obj):
-    #     if request.user.is_staff or request.user.is_superuser:
-    #         return True
-    #     return obj.email == request.user.email
-    
+
+    def has_object_permission(self, request, view, obj):
+        if request.user.is_staff or request.user.is_superuser:
+            return True
+        return obj.email == request.user.email
+
+
+class AlertOwnerOrAdmin(BasePermission):
+    message = "You do not have permission to perform this action."
+
+    def has_permission(self, request, view):
+        if not request.user.is_authenticated:
+            return False
+        return True
+
+    def has_object_permission(self, request, view, obj):
+        if request.user.is_staff or request.user.is_superuser:
+            return True
+        return obj.server.user.email == request.user.email   
+
+
+class LogsOwnerOrAdmin(BasePermission):
+    message = "You do not have permission to perform this action."
+
+    def has_permission(self, request, view):
+        if not request.user.is_authenticated:
+            return False
+        return True
+
+    def has_object_permission(self, request, view, obj):
+        if request.user.is_staff or request.user.is_superuser:
+            return True
+        return obj.server.user.email == request.user.email    
+
+
+class ServersWonerOrAdmin(BasePermission):
+    message = "You do not have permission to perform this action."
+
+    def has_permission(self, request, view):
+        if not request.user.is_authenticated:
+            return False
+        return True
+
+    def has_object_permission(self, request, view, obj):
+        if request.user.is_staff or request.user.is_superuser:
+            return True
+        return obj.user.email == request.user.email   
+
+
 class IsSupport(BasePermission):
     message = "You do not have permission to perform this action."
 

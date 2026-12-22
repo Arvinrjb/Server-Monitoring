@@ -9,7 +9,7 @@ from django.http import HttpResponseForbidden
 from django.contrib.auth.mixins import LoginRequiredMixin
 from rest_framework.viewsets import ModelViewSet
 from rest_framework.response import Response
-from rest_framework import authentication, permissions
+from rest_framework import authentication
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.filters import SearchFilter
 from django_filters.rest_framework import DjangoFilterBackend
@@ -17,7 +17,7 @@ from drf_spectacular.utils import extend_schema, extend_schema_view
 from system.serializers import ServerSerializer
 from system.models import Server
 from core.pagination import PagePagination
-from core.Permissions import IsOwnerOrAdmin
+from core.Permissions import ServerOwnerOrAdmin
 
 
 class Home(View):
@@ -80,10 +80,9 @@ class AddServerViewSet(ModelViewSet):
         authentication.SessionAuthentication
     ]
     permission_classes = [
-        permissions.IsAuthenticated,
-        permissions.BasePermission
+        ServerOwnerOrAdmin
     ]
-    
+
     filter_backends = [
         DjangoFilterBackend,
         SearchFilter,

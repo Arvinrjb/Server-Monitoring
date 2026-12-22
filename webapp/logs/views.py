@@ -8,13 +8,13 @@ from rest_framework.views import APIView
 from rest_framework.viewsets import ReadOnlyModelViewSet
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
-from rest_framework import status, authentication, permissions
+from rest_framework import status, authentication
 from rest_framework.filters import SearchFilter, OrderingFilter
 from logs.serializers import ViewLogSerializer, LogBatchSerializer
 from logs.models import Logs
 from system.models import Server
 from core.pagination import ApiPagination
-from core.Permissions import IsOwnerOrAdmin
+from core.Permissions import LogsOwnerOrAdmin
 
 
 class AgentLog(APIView):
@@ -77,8 +77,7 @@ class LogsViewSet(ReadOnlyModelViewSet):
         authentication.SessionAuthentication,
     ]
     permission_classes = [
-        permissions.IsAuthenticated,
-        permissions.BasePermission
+        LogsOwnerOrAdmin
     ]
     serializer_class = ViewLogSerializer
 

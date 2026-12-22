@@ -20,7 +20,7 @@ from logs.models import Logs
 from system.models import Server
 from core.pagination import ServersCursorPagination
 from core.AlertManager import AlertsManager_CPU, AlertsManager_RAM, AlertsManager_DISK
-from core.Permissions import IsOwnerOrAdmin
+from core.Permissions import ServersWonerOrAdmin
 
 
 @extend_schema_view(
@@ -40,9 +40,7 @@ class DashboardViewSet(ReadOnlyModelViewSet):
         authentication.SessionAuthentication,
     ]
     permission_classes = [
-        permissions.IsAuthenticated,
-        permissions.BasePermission
-
+        ServersWonerOrAdmin
     ]
 
     def list(self, request, *args, **kwargs):

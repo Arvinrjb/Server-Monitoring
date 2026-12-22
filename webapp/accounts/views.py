@@ -10,12 +10,12 @@ from django.core.cache import cache
 from rest_framework import status, viewsets, mixins
 from rest_framework.response import Response
 from rest_framework import status, authentication
-from rest_framework.permissions import AllowAny, IsAuthenticated, BasePermission
+from rest_framework.permissions import AllowAny
 from rest_framework.throttling import ScopedRateThrottle
-from core.Permissions import IsOwnerOrAdmin
 from accounts.forms import RegisterForm
 from accounts.serializers import RegisterSerializer, ProfileSerializer
 from accounts.models import User
+from core.Permissions import ProfileOwnerOrAdmin
 
 
 class ProfileViewSet(
@@ -31,8 +31,7 @@ class ProfileViewSet(
         authentication.SessionAuthentication,
     ]
     permission_classes = [
-        IsAuthenticated,
-        BasePermission
+        ProfileOwnerOrAdmin
     ]
     serializer_class = ProfileSerializer
 
