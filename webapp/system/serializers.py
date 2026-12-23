@@ -8,7 +8,7 @@ from system.models import Server
 
 class ServerSerializer(serializers.ModelSerializer):
     user = serializers.CharField(
-        source="user.first_name",
+        source="user.email",
         read_only=True
     )
     class Meta:
