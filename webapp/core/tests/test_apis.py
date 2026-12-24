@@ -96,6 +96,16 @@ class TestMainApis(APITestCase):
             "first_name": "test first name",
             "last_name": "test last name"
         }
+        cls.test_data_alert = {
+            "message": "test message",
+            "level": "ERROR",
+            "is_active": False
+        }
+        cls.test_data_log = {
+            "level": "INFO",
+            "message": "Test log"
+        }
+
 
     # servers list API
     def test_servers_admin_user(self):
@@ -140,20 +150,25 @@ class TestMainApis(APITestCase):
         self.client.force_login(user=self.admin_user)
         response_0 = self.client.get("/api/addserver/")
         response_1 = self.client.get(f"/api/addserver/{self.server_admin.id}/")
+        response_2 = self.client.get(f"/api/addserver/{self.server_normal.id}/")
         request_0 = self.client.post("/api/addserver/", self.test_data_addserver, format="json")
         self.assertEqual(request_0.status_code, status.HTTP_201_CREATED)
         self.assertEqual(response_0.status_code, status.HTTP_200_OK)
         self.assertEqual(response_1.status_code, status.HTTP_200_OK)
+        self.assertEqual(response_2.status_code, status.HTTP_200_OK)
         self.assertEqual(response_1.data["hostname"], "server-admin")
 
     def test_addserver_normal_user(self):
         self.client.force_login(user=self.normal_user)
         response_0 = self.client.get("/api/addserver/")
         response_1 = self.client.get(f"/api/addserver/{self.server_normal.id}/")
+        response_2 = self.client.get(f"/api/addserver/{self.server_admin.id}/")
         request_0 = self.client.post("/api/addserver/", self.test_data_addserver, format="json")
         self.assertEqual(request_0.status_code, status.HTTP_201_CREATED)
         self.assertEqual(response_0.status_code, status.HTTP_200_OK)
         self.assertEqual(response_1.status_code, status.HTTP_200_OK)
+        self.assertEqual(response_2.status_code, status.HTTP_404_NOT_FOUND)
+
 
     def test_addserver(self):
         response_0 = self.client.get("/api/addserver/")
@@ -171,20 +186,28 @@ class TestMainApis(APITestCase):
         self.client.force_login(user=self.admin_user)
         response_0 = self.client.get("/api/profile/")
         response_1 = self.client.get(f"/api/profile/{self.admin_user.id}/")
+        response_2 = self.client.get(f"/api/profile/{self.admin_user.id}/")
         request_0 = self.client.put(f"/api/profile/{self.admin_user.id}/", self.test_data_profile, format="json")
+        request_1 = self.client.put(f"/api/profile/{self.normal_user.id}/", self.test_data_profile, format="json")
         self.assertEqual(request_0.status_code, status.HTTP_200_OK)
+        self.assertEqual(request_1.status_code, status.HTTP_200_OK)
         self.assertEqual(response_0.status_code, status.HTTP_200_OK)
         self.assertEqual(response_1.status_code, status.HTTP_200_OK)
+        self.assertEqual(response_2.status_code, status.HTTP_200_OK)
         self.assertEqual(response_1.data["email"], self.admin_user.email)
     
     def test_profile_normal_user(self):
         self.client.force_login(user=self.normal_user)
         response_0 = self.client.get("/api/profile/")
         response_1 = self.client.get(f"/api/profile/{self.normal_user.id}/")
+        response_2 = self.client.get(f"/api/profile/{self.admin_user.id}/")
         request_0 = self.client.put(f"/api/profile/{self.normal_user.id}/", self.test_data_profile, format="json")
+        request_1 = self.client.put(f"/api/profile/{self.admin_user.id}/", self.test_data_profile, format="json")
         self.assertEqual(request_0.status_code, status.HTTP_200_OK)
         self.assertEqual(response_0.status_code, status.HTTP_200_OK)
         self.assertEqual(response_1.status_code, status.HTTP_200_OK)
+        self.assertEqual(response_2.status_code, status.HTTP_404_NOT_FOUND)
+        self.assertEqual(request_1.status_code, status.HTTP_404_NOT_FOUND)
         self.assertEqual(response_1.data["email"], self.normal_user.email)
 
     def test_profile(self):
@@ -205,21 +228,37 @@ class TestMainApis(APITestCase):
         self.client.force_login(user=self.admin_user)
         response_0 = self.client.get("/api/alerts/")
         response_1 = self.client.get(f"/api/alerts/{self.alert_admin.id}/")
+        response_2 = self.client.get(f"/api/alerts/{self.alert_admin.id}/")
+        request_0 = self.client.put(f"/api/alerts/{self.alert_admin.id}/", self.test_data_alert, format="json")
+        self.assertEqual(request_0.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
         self.assertEqual(response_0.status_code, status.HTTP_200_OK)
         self.assertEqual(response_1.status_code, status.HTTP_200_OK)
+        self.assertEqual(response_2.status_code, status.HTTP_200_OK)
         self.assertEqual(response_1.data["message"], self.alert_admin.message)
     
     def test_alerts_normal_user(self):
         self.client.force_login(user=self.normal_user)
         response_0 = self.client.get("/api/alerts/")
         response_1 = self.client.get(f"/api/alerts/{self.alert_normal.id}/")
+        response_2 = self.client.get(f"/api/alerts/{self.alert_admin.id}/")
+        request_0 = self.client.put(f"/api/alerts/{self.alert_normal.id}/", self.test_data_alert, format="json")
+        self.assertEqual(request_0.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
         self.assertEqual(response_0.status_code, status.HTTP_200_OK)
         self.assertEqual(response_1.status_code, status.HTTP_200_OK)
+        self.assertEqual(response_2.status_code, status.HTTP_404_NOT_FOUND)
         self.assertEqual(response_1.data["message"], self.alert_normal.message)
 
     def test_alerts(self):
-        response = self.client.get("/api/alerts/")
-        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        response_0 = self.client.get("/api/alerts/")
+        response_1 = self.client.get(f"/api/alerts/{self.alert_admin.id}/")
+        response_2 = self.client.get(f"/api/alerts/{self.alert_normal.id}/")
+        request_0 = self.client.put(f"/api/alerts/{self.alert_admin.id}/", self.test_data_alert, format="json")
+        request_1 = self.client.put(f"/api/alerts/{self.alert_normal.id}/", self.test_data_alert, format="json")
+        self.assertEqual(request_0.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(request_1.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(response_0.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(response_1.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(response_2.status_code, status.HTTP_403_FORBIDDEN)
 
 
     # logs API
@@ -227,18 +266,38 @@ class TestMainApis(APITestCase):
         self.client.force_login(user=self.admin_user)
         response_0 = self.client.get("/api/logs/")
         response_1 = self.client.get(f"/api/logs/{self.log_admin.id}/")
+        response_2 = self.client.get(f"/api/logs/{self.log_normal.id}/")
+        request_0 = self.client.put(f"/api/logs/{self.log_admin.id}/", self.test_data_log, format="json")
+        request_1 = self.client.put(f"/api/logs/{self.log_normal.id}/", self.test_data_log, format="json")
+        self.assertEqual(response_0.status_code, status.HTTP_200_OK)
         self.assertEqual(response_0.status_code, status.HTTP_200_OK)
         self.assertEqual(response_1.status_code, status.HTTP_200_OK)
+        self.assertEqual(request_0.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
+        self.assertEqual(request_1.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
         self.assertEqual(response_1.data["message"], self.log_admin.message)
     
     def test_logs_normal_user(self):
         self.client.force_login(user=self.normal_user)
         response_0 = self.client.get("/api/logs/")
         response_1 = self.client.get(f"/api/logs/{self.log_normal.id}/")
+        response_2 = self.client.get(f"/api/logs/{self.log_admin.id}/")
+        request_0 = self.client.put(f"/api/logs/{self.log_admin.id}/", self.test_data_log, format="json")
+        request_1 = self.client.put(f"/api/logs/{self.log_normal.id}/", self.test_data_log, format="json")
         self.assertEqual(response_0.status_code, status.HTTP_200_OK)
         self.assertEqual(response_1.status_code, status.HTTP_200_OK)
+        self.assertEqual(response_2.status_code, status.HTTP_404_NOT_FOUND)
+        self.assertEqual(request_0.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
+        self.assertEqual(request_1.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
         self.assertEqual(response_1.data["message"], self.log_normal.message)
 
     def test_logs(self):
-        response = self.client.get("/api/logs/")
-        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)   
+        response_0 = self.client.get("/api/logs/")
+        response_1 = self.client.get(f"/api/logs/{self.log_normal.id}/")
+        response_2 = self.client.get(f"/api/logs/{self.log_admin.id}/")
+        request_0 = self.client.put(f"/api/logs/{self.log_admin.id}/", self.test_data_log, format="json")
+        request_1 = self.client.put(f"/api/logs/{self.log_normal.id}/", self.test_data_log, format="json")
+        self.assertEqual(response_0.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(response_1.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(response_2.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(request_0.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(request_1.status_code, status.HTTP_403_FORBIDDEN)
