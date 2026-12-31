@@ -131,11 +131,11 @@ class LogsViewSet(ReadOnlyModelViewSet):
         ).data
         cache.set(
             cache_key,
-            serializer.data,
+            data,
             timeout=60
         )
         return Response(
-            serializer.data
+            data
         )
     
     def get_queryset(self):
