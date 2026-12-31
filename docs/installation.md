@@ -34,12 +34,11 @@ pip install -r requirements.txt
 
 ```bash
 cd webapp
-python manage.py makemigrations
 python manage.py migrate
 python manage.py create_groups
 ```
 
-`makemigrations` is needed on a fresh clone because migration directories are ignored by Git. `create_groups` creates the `Admin`, `Support`, and `Client` groups and assigns their permissions. Optionally create a superuser for Django admin and admin access (`email` is used as the username):
+Migrations are tracked in Git, so a fresh clone only needs `migrate`. If you change models during development, generate new migrations with `python manage.py makemigrations` and commit them. `create_groups` creates the `Admin`, `Support`, and `Client` groups and assigns their permissions. Optionally create a superuser for Django admin and admin access (`email` is used as the username):
 
 ```bash
 python manage.py createsuperuser
@@ -72,7 +71,7 @@ The repository includes a `Dockerfile` and `docker-compose.yml` with PostgreSQL,
 docker compose up --build
 ```
 
-The `web` service waits for PostgreSQL and Redis health checks, then runs `makemigrations`, `migrate`, `create_groups`, and `runserver 0.0.0.0:8000`. The application is available at `http://127.0.0.1:8000/`. PostgreSQL and Redis are exposed only on `127.0.0.1` by default.
+The `web` service waits for PostgreSQL and Redis health checks, then runs `migrate`, `create_groups`, and `runserver 0.0.0.0:8000`. The application is available at `http://127.0.0.1:8000/`. PostgreSQL and Redis are exposed only on `127.0.0.1` by default.
 
 To create a superuser in the running container:
 
